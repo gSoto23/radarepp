@@ -1,7 +1,7 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, exists } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
-import { administrators, companies, managers } from './schema.js';
+import { administrators, companies, managers, user } from './schema.js';
 
 /** Only this server writes it. */
 const ACCOUNT_HEADER = 'x-account';
@@ -50,3 +50,18 @@ export async function accountOf(db: NodePgDatabase, userId: string) {
 /** Runs the platform, and enters every account. */
 export const isAdministrator = async (db: NodePgDatabase, userId: string): Promise<boolean> =>
   (await db.$count(administrators, eq(administrators.userId, userId))) > 0;
+
+/** When a manager entered. With the second step turned on, the password alone is not entering. */
+export async function noteEntry(
+  db: NodePgDatabase,
+  { userId, secondStep }: { userId: string; secondStep?: unknown },
+): Promise<void> {
+  const withoutCode = db
+    .select({ id: user.id })
+    .from(user)
+    .where(and(eq(user.id, userId), eq(user.twoFactorEnabled, false)));
+  await db
+    .update(managers)
+    .set({ lastEntryAt: new Date() })
+    .where(and(eq(managers.userId, userId), secondStep === true ? undefined : exists(withoutCode)));
+}

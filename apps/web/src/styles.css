@@ -324,6 +324,35 @@ small {
   overflow-wrap: anywhere;
 }
 
+/* On a phone each figure takes a line, so a date is never cut in two. */
+@media (max-width: 959px) {
+  .totals.use {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .use div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 16px;
+  }
+
+  .totals.use dd {
+    flex: none;
+    font-size: 17px;
+  }
+}
+
+.notes li {
+  padding: 14px 0;
+}
+
+.notes p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* Without signal, and nobody has to do anything. */
 .quiet {
   flex: none;

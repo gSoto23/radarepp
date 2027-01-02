@@ -116,4 +116,6 @@ export const managers = pgTable('managers', {
   role: text({ enum: ['safety', 'warehouse'] })
     .notNull()
     .default('safety'),
+  /** The last time they signed in. The platform follows with it which accounts are used. */
+  lastEntryAt: time('last_entry_at'),
 }).enableRLS();

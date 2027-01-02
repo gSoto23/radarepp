@@ -1,4 +1,5 @@
 import {
+  type AccountActivity,
   type Billing,
   bill,
   type Company,
@@ -40,6 +41,7 @@ import { Devices, DeviceTable, isStation, isWrong, useDevices } from './Devices.
 import { Marks } from './Marks.js';
 import { today, written } from './dates.js';
 import { Search } from './filters.js';
+import { AccountNotes, AccountUse, idleDays, pendingSteps, useActivity } from './Follow.js';
 import { field, Form } from './Form.js';
 import { Footer } from './Footer.js';
 import { Logo } from './Logo.js';
@@ -115,7 +117,12 @@ interface Account extends Company {
 }
 
 /** Puts together what each part knows about an account. */
-function accountsOf(companies: Company[], billing?: Billing, devices: Device[] = []): Account[] {
+function accountsOf(
+  companies: Company[],
+  billing?: Billing,
+  devices: Device[] = [],
+  activity: AccountActivity[] = [],
+): Account[] {
   const month = today().slice(0, 7);
   return companies
     .map((company): Account => {
@@ -124,6 +131,8 @@ function accountsOf(companies: Company[], billing?: Billing, devices: Device[] =
       const charges = billing?.charges.filter(({ companyId }) => companyId === id) ?? [];
       const own = devices.filter(({ companyId }) => companyId === id);
       const agreement = account?.agreement;
+      const use = activity.find(({ companyId }) => companyId === id);
+      const idle = use && idleDays(use);
       const [standing, text]: [Standing, string] = !active
         ? ['off', 'Apagada']
         : charges.some(({ status }) => status === 'overdue')
@@ -134,7 +143,11 @@ function accountsOf(companies: Company[], billing?: Billing, devices: Device[] =
               ? ['do', 'Una estación necesita atención']
               : account && !agreement
                 ? ['do', 'Sin precio']
-                : ['go', 'Al día'];
+                : use && use.pending.length > 0
+                  ? ['do', pendingSteps(use.pending.length)]
+                  : idle
+                    ? ['do', `Sin uso hace ${idle} días`]
+                    : ['go', 'Al día'];
       return {
         ...company,
         users: account && account.users.plant + account.users.contractors,
@@ -164,8 +177,10 @@ function Companies() {
   const { data: devices } = useDevices();
   const { data: training } = useData(trainingQueueSchema, '/administration/training');
   const { data: system } = useSystemErrors();
+  const { data: activity } = useActivity();
   const [search, setSearch] = useState('');
-  const accounts = data && accountsOf(data.companies, billing, devices?.devices);
+  const accounts =
+    data && accountsOf(data.companies, billing, devices?.devices, activity?.accounts);
   const active = accounts?.filter((one) => one.active) ?? [];
   const wanted = search.trim().toLocaleLowerCase('es');
   const shown = accounts?.filter(({ name, slug }) =>
@@ -378,6 +393,8 @@ function CompanyPage() {
   const { data, error, reload } = useData(companiesSchema, path);
   const { data: billing } = useBilling();
   const devices = useDevices();
+  const activity = useActivity();
+  const use = activity.data?.accounts.find(({ companyId }) => companyId === id);
   const account = billing?.accounts.find((one) => one.id === id);
   const [message, setMessage] = useState('');
   const [asking, setAsking] = useState(false);
@@ -417,6 +434,12 @@ function CompanyPage() {
       <p role="status">{message}</p>
       <div className="with-aside">
         <div className="stack">
+          {use ? (
+            <AccountUse activity={use} />
+          ) : (
+            activity.error && <Waiting error={activity.error} onRetry={activity.reload} />
+          )}
+          <AccountNotes key={company.id} companyId={company.id} />
           {billing && account && (
             <AccountBilling
               account={account}

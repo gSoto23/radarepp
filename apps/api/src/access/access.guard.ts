@@ -11,9 +11,9 @@ import {
 import { Reflector } from '@nestjs/core';
 import { LINK_HEADER } from '@radarepp/schema';
 import type { Request } from 'express';
-import { AccessService, type Manager } from './access.service.js';
+import { AccessService, type Administrator, type Manager } from './access.service.js';
 
-type ManagerRequest = Request & { manager: Manager };
+type ManagerRequest = Request & { manager: Manager; administrator: Administrator };
 
 const PUBLIC = Symbol('PUBLIC');
 
@@ -32,6 +32,12 @@ export const AlsoForWarehouse = () => SetMetadata(WAREHOUSE, true);
 
 export const CurrentManager = createParamDecorator(
   (_: unknown, context): Manager => context.switchToHttp().getRequest<ManagerRequest>().manager,
+);
+
+/** Only in a route for administrators. */
+export const CurrentAdministrator = createParamDecorator(
+  (_: unknown, context): Administrator =>
+    context.switchToHttp().getRequest<ManagerRequest>().administrator,
 );
 
 @Injectable()
@@ -57,7 +63,7 @@ export class AccessGuard implements CanActivate {
       return true;
     }
     if (marked(ADMINISTRATORS)) {
-      await this.access.requireAdministrator(request.headers);
+      request.administrator = await this.access.requireAdministrator(request.headers);
       return true;
     }
     request.manager = await this.access.identify(request.headers);
