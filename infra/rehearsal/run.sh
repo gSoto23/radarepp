@@ -112,7 +112,7 @@ compose exec -T -e PGPASSWORD db \
   pg_restore -U stage_owner -h 127.0.0.1 -d restored --exit-on-error <"$base/dump"
 [[ $(sql restored 'select count(*) from companies') == "$companies" ]] || fail 'the copy is not complete'
 noted() { sql radarepp 'select outcome from system.last_copy'; }
-[[ $(noted) == done ]] || fail 'the portal does not know about the copy'
+[[ $(noted) == 'done' ]] || fail 'the portal does not know about the copy'
 
 step 'A copy that fails tells it'
 sed -i.old 's/^COPY_BUCKET=.*/COPY_BUCKET=missing/' "$base/.env"

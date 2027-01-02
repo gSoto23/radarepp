@@ -16,7 +16,7 @@ finish() {
   rm -f "$work/dump" "$work/dump.cms"
   rmdir "$work"
   if ((code == 0)); then
-    note done
+    note 'done'
   else
     note failed
     alert 'falló la copia de respaldo de hoy'

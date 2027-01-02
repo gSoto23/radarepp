@@ -3,7 +3,6 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { type SystemCheck, systemErrorsSchema, systemSchema } from '@radarepp/schema';
 import { DrizzleQueryError } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
-import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import pg from 'pg';
 import { afterAll, afterEach, beforeAll, expect, inject, test, vi } from 'vitest';
@@ -13,6 +12,7 @@ import { describeError } from '../src/db/errors.js';
 import { createManager } from '../src/db/seed.js';
 import { PeopleService } from '../src/people/people.service.js';
 import { ErrorLog, withoutData } from '../src/system/error-log.js';
+import { noteCopy } from '../src/system/last-copy.js';
 import { SystemService } from '../src/system/system.service.js';
 import { Browser, testEnv } from './browser.js';
 import { newPlant } from './plant.js';
@@ -165,18 +165,13 @@ test('it says whether everything it needs answers', async () => {
 });
 
 test('the copy of every night tells how it went', async () => {
-  const note = (outcome: string) => {
-    execFileSync('node', ['apps/api/dist/operations/note-copy.js', outcome], {
-      env: { ...process.env, ADMIN_DATABASE_URL: inject('adminUrl') },
-    });
-  };
   expect(await check('copy')).toMatchObject({ state: 'off', at: null });
-  note('off');
+  await noteCopy(inject('adminUrl'), 'off');
   expect(await check('copy')).toMatchObject({ state: 'off', at: null });
-  note('done');
+  await noteCopy(inject('adminUrl'), 'done');
   const done = await check('copy');
   expect(done).toMatchObject({ state: 'working' });
-  note('failed');
+  await noteCopy(inject('adminUrl'), 'failed');
   // The last good one is still known.
   expect(await check('copy')).toEqual({ ...done, state: 'failing' });
   // One that stops telling is not a good one.
