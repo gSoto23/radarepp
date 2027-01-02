@@ -71,5 +71,22 @@ test('el administrador de RadarEPP sigue una cuenta y anota lo que habló con el
   await page.getByRole('button', { name: 'Borrar la nota', exact: true }).click();
   await expect(page.getByText('Nota borrada.')).toBeVisible();
   await expect(notes).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'Logs' }).click();
+  await expect(page.getByText('No hay errores registrados de esta cuenta.')).toBeVisible();
+  await expect(page.getByText(name)).toBeVisible();
+  await administrator.failure('A copy did not finish', 7, plant.id);
+  await administrator.failure('The charges were not reviewed', 2);
+  await page.reload();
+  const errors = page.getByRole('list', { name: 'Errores' }).getByRole('listitem');
+  await expect(errors).toHaveCount(1);
+  await expect(errors.getByText('Una copia no terminó')).toBeVisible();
+  await expect(errors.getByText(/^Una vez, el/)).toBeVisible();
+  await expect(errors.getByText('Por resolver')).toBeVisible();
+  await errors.getByText('Ver el detalle').click();
+  await expect(errors.getByText(/The mail server did not answer/)).toBeVisible();
+  await expectNoOverflow(page);
+  await page.getByRole('link', { name: 'Volver' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
   expect(problems).toEqual([]);
 });

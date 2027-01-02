@@ -1,18 +1,27 @@
 import { ConsoleLogger } from '@nestjs/common';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import { describeError } from '../db/errors.js';
 
-export interface Failure {
-  source: string;
-  title: string;
-  detail: string;
+export interface Times {
   times: number;
   firstAt: Date;
   lastAt: Date;
 }
 
+export interface Failure extends Times {
+  source: string;
+  title: string;
+  detail: string;
+  /** By the address of each one. What is of the platform has none. */
+  accounts: Map<string, Times>;
+}
+
 /** Different ones that wait to be saved. With more, the records of the server still have them. */
 const MOST = 200;
+/** Anyone can write an address that does not exist, so they have a limit too. */
+const MOST_ACCOUNTS = 500;
+const MAX_ADDRESS = 40;
 const MAX_TITLE = 300;
 const MAX_DETAIL = 6000;
 
@@ -24,6 +33,11 @@ export const withoutData = (text: string): string =>
     // A name of the database goes in quotes too, but never with a space.
     .replace(/"[^"\n]*"/g, (quoted) => (/^"[\w.$-]*"$/.test(quoted) ? quoted : '"[texto]"'))
     .replace(/(?<![\w.:])\+?\d[\d -]{5,}\d(?!\w|\.\d)/g, '[número]');
+
+const working = new AsyncLocalStorage<string | undefined>();
+
+/** What fails inside of `work`, also later, is of the account of this address. */
+export const inAccount = <T>(slug: string | undefined, work: () => T): T => working.run(slug, work);
 
 const firstLine = (text: string) => text.split('\n', 1)[0] ?? '';
 
@@ -64,6 +78,8 @@ export class ErrorLog extends ConsoleLogger {
     const text = withoutData(typeof message === 'string' ? message : describeError(message));
     const more = told.length > 1 ? withoutData(told[0] ?? '') : '';
     const now = new Date();
+    const slug = working.getStore();
+    const once = { times: 1, firstAt: now, lastAt: now };
     const fingerprint = createHash('sha256')
       .update([source, firstLine(text), firstLine(more)].join('\n'))
       .digest('hex');
@@ -71,18 +87,26 @@ export class ErrorLog extends ConsoleLogger {
       source,
       title: firstLine(text).slice(0, MAX_TITLE),
       detail: (more || text).slice(0, MAX_DETAIL),
-      times: 1,
-      firstAt: now,
-      lastAt: now,
+      ...once,
+      accounts: new Map(slug && slug.length <= MAX_ADDRESS ? [[slug, { ...once }]] : []),
     });
   }
 
   private add(fingerprint: string, failure: Failure): void {
     const known = this.waiting.get(fingerprint);
     if (known) {
-      known.times += failure.times;
-      if (failure.firstAt < known.firstAt) known.firstAt = failure.firstAt;
-      if (failure.lastAt > known.lastAt) known.lastAt = failure.lastAt;
+      join(known, failure);
+      for (const [slug, times] of failure.accounts) {
+        const same = known.accounts.get(slug);
+        if (same) join(same, times);
+        else if (known.accounts.size < MOST_ACCOUNTS) known.accounts.set(slug, times);
+      }
     } else if (this.waiting.size < MOST) this.waiting.set(fingerprint, failure);
   }
+}
+
+function join(known: Times, more: Times): void {
+  known.times += more.times;
+  if (more.firstAt < known.firstAt) known.firstAt = more.firstAt;
+  if (more.lastAt > known.lastAt) known.lastAt = more.lastAt;
 }

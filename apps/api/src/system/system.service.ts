@@ -1,16 +1,17 @@
 import { Inject, Injectable, NotFoundException, type OnApplicationShutdown } from '@nestjs/common';
-import type { System, SystemCheck, SystemErrors } from '@radarepp/schema';
-import { and, desc, eq, isNull, lt, sql } from 'drizzle-orm';
+import type { AccountErrors, System, SystemCheck, SystemErrors } from '@radarepp/schema';
+import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { statfs } from 'node:fs/promises';
 import type pg from 'pg';
-import { Database } from '../db/database.js';
+import { companies } from '../access/schema.js';
+import { Database, type Transaction } from '../db/database.js';
 import { openPool } from '../db/pool.js';
 import { ENV, type Env } from '../env.js';
 import { FilesService } from '../files/files.service.js';
 import { MailService } from '../mail.service.js';
-import { ErrorLog } from './error-log.js';
-import { errors, lastCopy } from './schema.js';
+import { ErrorLog, type Failure } from './error-log.js';
+import { accountErrors, errors, lastCopy } from './schema.js';
 
 const SECOND = 1000;
 const HOUR = 60 * 60 * SECOND;
@@ -73,6 +74,31 @@ export class SystemService implements OnApplicationShutdown {
     };
   }
 
+  /** Everything that failed to one account, also what was solved. */
+  async accountErrors(companyId: string): Promise<AccountErrors> {
+    await this.save();
+    const rows = await this.db
+      .select({
+        ...{ id: errors.id, source: errors.source, title: errors.title, detail: errors.detail },
+        ...{ version: errors.version, times: accountErrors.times },
+        ...{ firstAt: accountErrors.firstAt, lastAt: accountErrors.lastAt },
+        // It may have come back after it was solved, but to another account.
+        resolved: sql<boolean>`${errors.resolvedAt} is not null or ${accountErrors.lastAt} < ${errors.firstAt}`,
+      })
+      .from(accountErrors)
+      .innerJoin(errors, eq(errors.id, accountErrors.errorId))
+      .where(eq(accountErrors.companyId, companyId))
+      .orderBy(desc(accountErrors.lastAt))
+      .limit(MOST);
+    return {
+      errors: rows.map(({ firstAt, lastAt, ...row }) => ({
+        ...row,
+        firstAt: firstAt.toISOString(),
+        lastAt: lastAt.toISOString(),
+      })),
+    };
+  }
+
   /** If it happens again, it comes back. */
   async resolve(id: string): Promise<void> {
     const { rowCount } = await this.db
@@ -87,34 +113,66 @@ export class SystemService implements OnApplicationShutdown {
     const failures = this.log.take();
     if (failures.size === 0) return;
     try {
-      await this.db
-        .insert(errors)
-        .values(
-          [...failures].map(([fingerprint, failure]) => ({
-            fingerprint,
-            ...failure,
-            version: this.env.VERSION,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: errors.fingerprint,
-          set: {
-            // After it was solved, it counts from the start.
-            times: sql`excluded.times + case when ${errors.resolvedAt} is null then ${errors.times} else 0 end`,
-            firstAt: sql`case when ${errors.resolvedAt} is null then ${errors.firstAt} else excluded.first_at end`,
-            lastAt: sql`excluded.last_at`,
-            detail: sql`excluded.detail`,
-            version: sql`excluded.version`,
-            resolvedAt: null,
-          },
-        });
-      await this.db
-        .delete(errors)
-        .where(lt(errors.lastAt, sql`now() - ${KEPT_DAYS} * interval '1 day'`));
+      await this.db.transaction((tx) => this.write(tx, failures));
     } catch {
       // Telling it here would be another failure to save. The records of the server have them all.
       this.log.giveBack(failures);
     }
+  }
+
+  private async write(tx: Transaction, failures: Map<string, Failure>): Promise<void> {
+    const saved = await tx
+      .insert(errors)
+      .values(
+        [...failures].map(([fingerprint, { source, title, detail, times, firstAt, lastAt }]) => ({
+          ...{ fingerprint, source, title, detail, times, firstAt, lastAt },
+          version: this.env.VERSION,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: errors.fingerprint,
+        set: {
+          // After it was solved, it counts from the start.
+          times: sql`excluded.times + case when ${errors.resolvedAt} is null then ${errors.times} else 0 end`,
+          firstAt: sql`case when ${errors.resolvedAt} is null then ${errors.firstAt} else excluded.first_at end`,
+          lastAt: sql`excluded.last_at`,
+          detail: sql`excluded.detail`,
+          version: sql`excluded.version`,
+          resolvedAt: null,
+        },
+      })
+      .returning({ id: errors.id, fingerprint: errors.fingerprint });
+
+    const slugs = new Set([...failures.values()].flatMap(({ accounts }) => [...accounts.keys()]));
+    // An address that does not exist finds nobody.
+    const known = slugs.size
+      ? await tx
+          .select({ id: companies.id, slug: companies.slug })
+          .from(companies)
+          .where(inArray(companies.slug, [...slugs]))
+      : [];
+    const theirs = saved.flatMap(({ id: errorId, fingerprint }) =>
+      known.flatMap(({ id: companyId, slug }) => {
+        const times = failures.get(fingerprint)?.accounts.get(slug);
+        return times ? [{ companyId, errorId, ...times }] : [];
+      }),
+    );
+    if (theirs.length > 0) {
+      await tx
+        .insert(accountErrors)
+        .values(theirs)
+        .onConflictDoUpdate({
+          target: [accountErrors.companyId, accountErrors.errorId],
+          set: {
+            times: sql`${accountErrors.times} + excluded.times`,
+            lastAt: sql`excluded.last_at`,
+          },
+        });
+    }
+
+    const old = sql`now() - ${KEPT_DAYS} * interval '1 day'`;
+    await tx.delete(errors).where(lt(errors.lastAt, old));
+    await tx.delete(accountErrors).where(lt(accountErrors.lastAt, old));
   }
 
   start(): void {

@@ -1,11 +1,15 @@
 import {
+  accountErrorsSchema,
+  companiesSchema,
   type SystemCheck,
   type SystemError,
   systemErrorsSchema,
   systemSchema,
 } from '@radarepp/schema';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
+import { Link, useParams } from 'react-router';
 import { explainError, send, useData, useRepeated } from './api.js';
+import { Banner } from './Banner.js';
 import { moment } from './dates.js';
 import { usePlatformAccess } from './platform.js';
 import { Waiting } from './Shell.js';
@@ -80,6 +84,78 @@ const titles: Record<string, string> = {
     'Llegaron demasiados pedidos a la vez y uno tuvo que esperar',
 };
 
+/** One failure, with what there is to do about it. */
+function Failure({ failure: one, children }: { failure: SystemError; children: ReactNode }) {
+  return (
+    <li>
+      <span>
+        <b>{sources[one.source] ?? 'Sistema'}</b>
+        <small>{titles[one.title] ?? one.title}</small>
+        <small>
+          {one.times === 1
+            ? `Una vez, el ${moment(one.lastAt)}`
+            : `${one.times} veces, la última el ${moment(one.lastAt)}`}
+        </small>
+      </span>
+      <details>
+        <summary>Ver el detalle</summary>
+        <small>
+          {one.version && `Versión ${one.version.slice(0, 7)}. `}Empezó el {moment(one.firstAt)}
+        </small>
+        <pre>{one.detail}</pre>
+      </details>
+      {children}
+    </li>
+  );
+}
+
+/** What failed to one account. It is solved in the state of the system, for all of them. */
+export function AccountLogs() {
+  const { id = '' } = useParams();
+  const companies = useData(companiesSchema, '/administration/companies');
+  const { data, error, reload } = useData(accountErrorsSchema, `${path}/accounts/${id}/errors`);
+  useRepeated(reload, REFRESH);
+  const company = companies.data?.companies.find((one) => one.id === id);
+  return (
+    <>
+      <Banner title="Logs" back={`/cuentas/${id}`} drawing="controls">
+        {company?.name}
+      </Banner>
+      <section className="stack">
+        <h2>Errores de esta cuenta</h2>
+        {!data ? (
+          <Waiting error={error} onRetry={reload} />
+        ) : data.errors.length === 0 ? (
+          <p className="muted">No hay errores registrados de esta cuenta.</p>
+        ) : (
+          <>
+            <p className="muted">
+              Lo que le falló en los últimos 90 días, sin datos de las personas.
+            </p>
+            <Link className="link" to="/configuracion/sistema">
+              Marcar los resueltos en Estado del sistema
+            </Link>
+            <ul className="list failures" aria-label="Errores">
+              {data.errors.map((one) => (
+                <Failure key={one.id} failure={one}>
+                  <span className="row">
+                    {one.resolved ? (
+                      <Sign tone="go" show="check" size={28} label="" />
+                    ) : (
+                      <Sign tone="stop" show="cross" size={28} label="" />
+                    )}
+                    <b>{one.resolved ? 'Resuelto' : 'Por resolver'}</b>
+                  </span>
+                </Failure>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
 interface StatusProps {
   errors: ReturnType<typeof useSystemErrors>;
 }
@@ -147,24 +223,7 @@ export function SystemStatus({ errors }: StatusProps) {
             </p>
             <ul className="list failures">
               {errors.data.errors.map((one) => (
-                <li key={one.id}>
-                  <span>
-                    <b>{sources[one.source] ?? 'Sistema'}</b>
-                    <small>{titles[one.title] ?? one.title}</small>
-                    <small>
-                      {one.times === 1
-                        ? `Una vez, el ${moment(one.lastAt)}`
-                        : `${one.times} veces, la última el ${moment(one.lastAt)}`}
-                    </small>
-                  </span>
-                  <details>
-                    <summary>Ver el detalle</summary>
-                    <small>
-                      {one.version && `Versión ${one.version.slice(0, 7)}. `}Empezó el{' '}
-                      {moment(one.firstAt)}
-                    </small>
-                    <pre>{one.detail}</pre>
-                  </details>
+                <Failure key={one.id} failure={one}>
                   <button
                     className="link"
                     aria-label={`Ya está resuelto: ${one.title}`}
@@ -172,7 +231,7 @@ export function SystemStatus({ errors }: StatusProps) {
                   >
                     Ya está resuelto
                   </button>
-                </li>
+                </Failure>
               ))}
             </ul>
           </>

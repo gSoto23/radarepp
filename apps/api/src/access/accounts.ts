@@ -2,6 +2,7 @@ import type { PlatformAccess } from '@radarepp/schema';
 import { and, eq, exists } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
+import { inAccount } from '../system/error-log.js';
 import { administrators, companies, managers, team, user } from './schema.js';
 
 /** Only this server writes it. */
@@ -22,7 +23,7 @@ export function readAccount(
     request.url = url.slice(prefix.length);
     request.originalUrl = request.url;
   }
-  next();
+  inAccount(slugAt(request.headers), next);
 }
 
 /** The account of the address. Without one, it is the address of the platform. */
