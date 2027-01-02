@@ -628,6 +628,7 @@ test('only the platform reaches what the accounts pay and how it is doing, and i
   const statements = [
     ...['settings', 'agreements', 'charges', 'payments'].map((name) => `table billing.${name}`),
     'table system.errors',
+    'table system.account_errors',
     'table system.last_copy',
     'table administration.notes',
     'select * from administration.account_activity()',

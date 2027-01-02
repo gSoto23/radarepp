@@ -27,6 +27,7 @@ import { account, companies, managers, user } from '../access/schema.js';
 import { describeError, explain } from '../db/errors.js';
 import { ENV, type Env } from '../env.js';
 import { openPool } from '../db/pool.js';
+import { inAccount } from '../system/error-log.js';
 import { dayOf } from '../today.js';
 import { notes } from './schema.js';
 
@@ -194,7 +195,9 @@ export class AdministrationService implements OnApplicationShutdown {
     if (!found) throw new NotFoundException();
     await this.access.invite(found, found.company).catch((error: unknown) => {
       if (error instanceof ConflictException) throw error;
-      this.logger.error('The invitation was not sent', describeError(error));
+      inAccount(found.company.slug, () => {
+        this.logger.error('The invitation was not sent', describeError(error));
+      });
       throw new ConflictException({ code: 'MAIL_NOT_SENT' } satisfies Conflict);
     });
   }

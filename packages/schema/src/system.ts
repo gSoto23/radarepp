@@ -37,3 +37,9 @@ export const systemErrorsSchema = z.object({
 });
 export type SystemErrors = z.infer<typeof systemErrorsSchema>;
 export type SystemError = SystemErrors['errors'][number];
+
+/** What failed to one account. `resolved` when it has not come back to it since. */
+export const accountErrorsSchema = z.object({
+  errors: z.array(systemErrorsSchema.shape.errors.element.extend({ resolved: z.boolean() })),
+});
+export type AccountErrors = z.infer<typeof accountErrorsSchema>;

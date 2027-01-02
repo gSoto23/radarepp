@@ -25,6 +25,7 @@ import {
   PlatformSettings,
   useBilling,
 } from './Billing.js';
+import { AccountLogs } from './Logs.js';
 import { AccountEditor } from './Managers.js';
 import { Confirm } from './Confirm.js';
 import { Devices, DeviceTable, useDevices } from './Devices.js';
@@ -98,6 +99,7 @@ export function Administrator({ access = 'support', onSignOut }: AdministratorPr
               <Route path="/inicio" element={frame(<Home />)} />
               <Route path="/cuentas" element={frame(<Companies />)} />
               <Route path="/cuentas/:id" element={frame(<CompanyPage />)} />
+              <Route path="/cuentas/:id/logs" element={frame(<AccountLogs />)} />
               <Route path="/estaciones" element={frame(<Devices />)} />
             </>
           )}
@@ -355,11 +357,16 @@ function CompanyPage() {
         back="/cuentas"
         drawing="contractors"
         action={
-          full && (
-            <a className="pill small" href={`/${slug}/`}>
-              Entrar a la cuenta
-            </a>
-          )
+          <>
+            {full && (
+              <a className="pill small" href={`/${slug}/`}>
+                Entrar a la cuenta
+              </a>
+            )}
+            <Link className="pill small white" to={`/cuentas/${company.id}/logs`}>
+              Logs
+            </Link>
+          </>
         }
       >
         <span className="address">

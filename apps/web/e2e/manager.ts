@@ -67,11 +67,12 @@ export async function newAdministrator(company: string) {
       );
     },
     /** As the server saves it. */
-    async failure(title: string, times: number) {
-      await owner.query(
+    async failure(title: string, times: number, companyId?: string) {
+      const { rows } = await owner.query<{ id: string }>(
         `insert into system.errors
            (fingerprint, source, title, detail, times, version, first_at, last_at)
-         values ($1, $2, $3, $4, $5, 'abcdef123456', now() - interval '3 hours', now())`,
+         values ($1, $2, $3, $4, $5, 'abcdef123456', now() - interval '3 hours', now())
+         returning id`,
         [
           randomUUID(),
           company,
@@ -80,6 +81,13 @@ export async function newAdministrator(company: string) {
           times,
         ],
       );
+      if (companyId) {
+        await owner.query(
+          `insert into system.account_errors (company_id, error_id, times, first_at, last_at)
+           values ($1, $2, 1, now() - interval '1 hour', now())`,
+          [companyId, rows[0]?.id],
+        );
+      }
     },
     async remove() {
       await owner.query('delete from system.errors where source = $1', [company]);

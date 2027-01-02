@@ -80,6 +80,69 @@ const titles: Record<string, string> = {
     'Llegaron demasiados pedidos a la vez y uno tuvo que esperar',
 };
 
+/** What a request was about, by the first word of its address. */
+const requests: Record<string, string> = {
+  accidents: 'Accidentes',
+  'account-copies': 'Copia de la cuenta',
+  brand: 'Marca de la cuenta',
+  'contractor-access': 'Enlace del contratista',
+  'contractor-documents': 'Contratistas',
+  'contractor-workers': 'Contratistas',
+  contractors: 'Contratistas',
+  'course-media': 'Cursos',
+  'course-speech': 'Cursos',
+  courses: 'Cursos',
+  deliveries: 'Entregas',
+  entries: 'Ingresos',
+  equipment: 'Equipo',
+  'gate-access': 'Portería',
+  'gate-connect': 'Portería',
+  'gate-phones': 'Portería',
+  'induction-attempts': 'Cursos',
+  joins: 'Solicitudes para unirse',
+  managers: 'Administradores',
+  orders: 'Pedidos',
+  people: 'Usuarios',
+  positions: 'Puestos',
+  profile: 'Perfil del trabajador',
+  replacements: 'Cambios de equipo',
+  reports: 'Reportes',
+  requests: 'Solicitudes de datos',
+  'station-reviews': 'Revisiones de la estación',
+  'station-settings': 'Estación',
+  'worker-access': 'Perfil del trabajador',
+};
+const actions: Record<string, string> = {
+  GET: 'Algo no cargó',
+  POST: 'Algo no se guardó',
+  PUT: 'Algo no se guardó',
+  DELETE: 'Algo no se borró',
+};
+
+/** What failed and where, in the words of the portal. */
+export function describe({ source, title }: SystemError): { what: string; where: string } {
+  const where = sources[source] ?? 'Sistema';
+  const [, method = '', about = ''] = /^([A-Z]+) \/api\/([\w-]+)/.exec(title) ?? [];
+  const action = actions[method];
+  return action
+    ? { what: action, where: requests[about] ?? where }
+    : { what: titles[title] ?? title, where };
+}
+
+/** For who is going to fix it. */
+export const Detail = ({ failure: one }: { failure: SystemError }) => (
+  <>
+    <small>
+      {one.version && `Versión ${one.version.slice(0, 7)}. `}Empezó el {moment(one.firstAt)}
+    </small>
+    <pre>
+      {one.title}
+      {'\n'}
+      {one.detail}
+    </pre>
+  </>
+);
+
 interface StatusProps {
   errors: ReturnType<typeof useSystemErrors>;
 }
@@ -146,34 +209,33 @@ export function SystemStatus({ errors }: StatusProps) {
               sale una sola vez.
             </p>
             <ul className="list failures">
-              {errors.data.errors.map((one) => (
-                <li key={one.id}>
-                  <span>
-                    <b>{sources[one.source] ?? 'Sistema'}</b>
-                    <small>{titles[one.title] ?? one.title}</small>
-                    <small>
-                      {one.times === 1
-                        ? `Una vez, el ${moment(one.lastAt)}`
-                        : `${one.times} veces, la última el ${moment(one.lastAt)}`}
-                    </small>
-                  </span>
-                  <details>
-                    <summary>Ver el detalle</summary>
-                    <small>
-                      {one.version && `Versión ${one.version.slice(0, 7)}. `}Empezó el{' '}
-                      {moment(one.firstAt)}
-                    </small>
-                    <pre>{one.detail}</pre>
-                  </details>
-                  <button
-                    className="link"
-                    aria-label={`Ya está resuelto: ${one.title}`}
-                    onClick={() => void resolve(one)}
-                  >
-                    Ya está resuelto
-                  </button>
-                </li>
-              ))}
+              {errors.data.errors.map((one) => {
+                const { what, where } = describe(one);
+                return (
+                  <li key={one.id}>
+                    <span>
+                      <b>{where}</b>
+                      <small>{what}</small>
+                      <small>
+                        {one.times === 1
+                          ? `Una vez, el ${moment(one.lastAt)}`
+                          : `${one.times} veces, la última el ${moment(one.lastAt)}`}
+                      </small>
+                    </span>
+                    <details>
+                      <summary>Ver el detalle</summary>
+                      <Detail failure={one} />
+                    </details>
+                    <button
+                      className="link"
+                      aria-label={`Ya está resuelto: ${one.title}`}
+                      onClick={() => void resolve(one)}
+                    >
+                      Ya está resuelto
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}

@@ -1,5 +1,5 @@
 import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Put } from '@nestjs/common';
-import type { System, SystemErrors } from '@radarepp/schema';
+import type { AccountErrors, System, SystemErrors } from '@radarepp/schema';
 import { AlsoForTeam, ForAdministrators } from '../access/access.guard.js';
 import { SystemService } from './system.service.js';
 
@@ -19,6 +19,12 @@ export class SystemController {
   @Get('errors')
   errors(): Promise<SystemErrors> {
     return this.system.errors();
+  }
+
+  @AlsoForTeam('support')
+  @Get('accounts/:id/errors')
+  accountErrors(@Param('id', ParseUUIDPipe) id: string): Promise<AccountErrors> {
+    return this.system.accountErrors(id);
   }
 
   @AlsoForTeam('support')

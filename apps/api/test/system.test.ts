@@ -1,6 +1,11 @@
 import { Logger } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { type SystemCheck, systemErrorsSchema, systemSchema } from '@radarepp/schema';
+import {
+  accountErrorsSchema,
+  type SystemCheck,
+  systemErrorsSchema,
+  systemSchema,
+} from '@radarepp/schema';
 import { DrizzleQueryError } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -11,7 +16,7 @@ import { createApp } from '../src/app.js';
 import { describeError } from '../src/db/errors.js';
 import { createManager } from '../src/db/seed.js';
 import { PeopleService } from '../src/people/people.service.js';
-import { ErrorLog, withoutData } from '../src/system/error-log.js';
+import { ErrorLog, inAccount, withoutData } from '../src/system/error-log.js';
 import { noteCopy } from '../src/system/last-copy.js';
 import { SystemService } from '../src/system/system.service.js';
 import { Browser, testEnv } from './browser.js';
@@ -92,6 +97,76 @@ test('a request that fails says which one it was, and never about whom', async (
   expect(JSON.stringify(failure)).not.toMatch(new RegExp(`${person}|Ana Inventada`));
 });
 
+const logs = async (companyId: string) =>
+  accountErrorsSchema.parse(
+    await (await platform.send(`${at}/accounts/${companyId}/errors`)).json(),
+  ).errors;
+
+test('each account has its own failures, and knows which ones were solved', async () => {
+  const [a, b] = [await newPlant(app, owner), await newPlant(app, owner)];
+  const fail = vi.spyOn(app.get(PeopleService), 'save').mockRejectedValue(new Error('One'));
+  const add = (plant: typeof a) =>
+    plant.browser.send('/api/people', {
+      idNumber: '199990001',
+      name: 'Ana Inventada',
+      positionId: plant.position,
+      sizes: {},
+      emergency: null,
+    });
+  // The server reads a body before it works, and has to remember whose it is.
+  for (const plant of [a, a, b]) expect((await add(plant)).status).toBe(500);
+  expect(fail).toHaveBeenCalledTimes(3);
+
+  const title = 'POST /api/people';
+  const [first, ...more] = await logs(a.id);
+  expect(more).toEqual([]);
+  expect(first).toMatchObject({ source: 'Errors', title, times: 2, resolved: false });
+  expect(await logs(b.id)).toMatchObject([{ id: first?.id, times: 1, resolved: false }]);
+
+  await platform.send(`${at}/errors/${first?.id ?? ''}/resolved`, undefined, 'PUT');
+  expect(await logs(a.id)).toMatchObject([{ times: 2, resolved: true }]);
+  // It comes back, but only to one of them.
+  await add(b);
+  expect(await logs(b.id)).toMatchObject([{ times: 2, resolved: false }]);
+  expect(await logs(a.id)).toMatchObject([{ times: 2, resolved: true }]);
+
+  await owner.query('delete from companies where id = $1', [a.id]);
+  expect(await logs(a.id)).toEqual([]);
+});
+
+test('what fails after the answer, or while someone enters, is of that account too', async () => {
+  const plant = await newPlant(app, owner);
+  const { internalAdapter } = await app.get(AccessService).auth.$context;
+  vi.spyOn(internalAdapter, 'findUserByEmail').mockRejectedValue(new Error('One'));
+  expect((await plant.browser.signIn(plant.email)).status).toBe(500);
+  expect(await logs(plant.id)).toMatchObject([{ source: 'Access', times: 1 }]);
+
+  await inAccount(plant.id, async () => {
+    await new Promise((done) => setTimeout(done, 5));
+    new Logger('Mail').error('Later');
+  });
+  new Logger('Mail').error('Of the platform');
+  const titles = (await logs(plant.id)).map(({ title }) => title);
+  expect(titles).toContain('Later');
+  expect(titles).not.toContain('Of the platform');
+});
+
+test('an address that does not exist is of nobody, and does not stop the rest', async () => {
+  const source = `Parte ${randomUUID()}`;
+  for (const slug of ['no-existe', 'x'.repeat(5000)]) {
+    inAccount(slug, () => {
+      new Logger(source).error('One failure');
+    });
+  }
+  expect(await shown(source)).toMatchObject([{ times: 2 }]);
+  const { rows } = await owner.query(
+    `select 1 from system.account_errors a join system.errors e on e.id = a.error_id
+     where e.source = $1`,
+    [source],
+  );
+  expect(rows).toEqual([]);
+});
+
 test('a failure while someone enters is told too, without the email', async () => {
   const { internalAdapter } = await app.get(AccessService).auth.$context;
   vi.spyOn(internalAdapter, 'findUserByEmail').mockRejectedValue(
@@ -101,7 +176,7 @@ test('a failure while someone enters is told too, without the email', async () =
   const guest = new Browser(await app.getUrl(), password);
   const answer = await guest.send('/api/auth/sign-in/email', { email, password });
   expect(answer.status).toBe(500);
-  const failures = await shown('Access');
+  const failures = (await shown('Access')).filter(({ detail }) => detail.includes('auth.user'));
   expect(failures).toMatchObject([{ times: 1 }]);
   const written = JSON.stringify([failures, out.mock.calls, records.mock.calls]);
   expect(written).toContain('select * from auth.user');
@@ -122,11 +197,19 @@ test('what a library writes loses what looks like data, and keeps what helps', (
 test('what could not be saved waits for the next time', () => {
   const log = new ErrorLog();
   vi.spyOn(process.stderr, 'write').mockReturnValue(true);
-  log.error('One failure', 'Parte');
+  const fail = () => {
+    inAccount('planta', () => {
+      log.error('One failure', 'Parte');
+    });
+  };
+  fail();
   const taken = log.take();
-  log.error('One failure', 'Parte');
+  fail();
   log.giveBack(taken);
-  expect([...log.take().values()]).toMatchObject([{ title: 'One failure', times: 2 }]);
+  const [failure, ...more] = log.take().values();
+  expect(more).toEqual([]);
+  expect(failure).toMatchObject({ title: 'One failure', times: 2 });
+  expect(failure?.accounts.get('planta')).toMatchObject({ times: 2 });
 });
 
 test('an old failure is erased by itself', async () => {
@@ -183,7 +266,7 @@ test('the copy of every night tells how it went', async () => {
 
 test('no account can see it', async () => {
   const plant = await newPlant(app, owner);
-  for (const path of [at, `${at}/errors`]) {
+  for (const path of [at, `${at}/errors`, `${at}/accounts/${plant.id}/errors`]) {
     expect((await plant.browser.send(path)).status).toBe(403);
     expect((await new Browser(await app.getUrl(), '').send(path)).status).toBe(401);
   }

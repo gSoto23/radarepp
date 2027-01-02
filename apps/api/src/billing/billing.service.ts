@@ -29,6 +29,7 @@ import { describeError } from '../db/errors.js';
 import { openPool } from '../db/pool.js';
 import { ENV, type Env } from '../env.js';
 import { type Mail, MailService } from '../mail.service.js';
+import { inAccount } from '../system/error-log.js';
 import { addDays, today } from '../today.js';
 import { agreements, charges, payments, settings } from './schema.js';
 
@@ -321,7 +322,7 @@ export class BillingService implements OnApplicationShutdown {
         .returning({ id: charges.id });
       if (!mine) continue;
       const [account] = await this.db
-        .select({ name: companies.name, email: agreements.email })
+        .select({ name: companies.name, slug: companies.slug, email: agreements.email })
         .from(companies)
         .leftJoin(agreements, eq(agreements.companyId, companies.id))
         .where(eq(companies.id, charge.companyId));
@@ -329,7 +330,9 @@ export class BillingService implements OnApplicationShutdown {
       const theirs = account.email
         ? [account.email]
         : await this.access.managerEmails(charge.companyId);
-      await this.tell([...theirs, ...owners], owedMail(account.name, charge));
+      await inAccount(account.slug, () =>
+        this.tell([...theirs, ...owners], owedMail(account.name, charge)),
+      );
     }
   }
 

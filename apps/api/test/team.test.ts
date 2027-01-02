@@ -63,6 +63,7 @@ const open: Record<string, TeamRole> = {
   'DELETE /api/administration/devices/:companyId/:id': 'support',
   'GET /api/administration/system': 'support',
   'GET /api/administration/system/errors': 'support',
+  'GET /api/administration/system/accounts/:id/errors': 'support',
   'PUT /api/administration/system/errors/:id/resolved': 'support',
   'GET /api/administration/billing': 'billing',
   'PUT /api/administration/billing/charges/:id': 'billing',

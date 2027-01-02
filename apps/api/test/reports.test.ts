@@ -196,7 +196,9 @@ test('the history of a contractor has its papers, its people and only their entr
     reviewed_by: 'Karla Méndez',
   });
   const { rows } = await owner.query<{ person_id: string }>(
-    'select person_id from contractor_workers where id = $1',
+    // The clock of the database may be a little ahead of the one that scans.
+    `update contractor_workers set created_at = created_at - interval '1 minute'
+     where id = $1 returning person_id`,
     [worker],
   );
   const person = rows[0]?.person_id ?? '';

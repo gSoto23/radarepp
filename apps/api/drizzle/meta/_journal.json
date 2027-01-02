@@ -281,6 +281,13 @@
       "when": 1798914054735,
       "tag": "0039_platform_team",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798919922421,
+      "tag": "0040_account_errors",
+      "breakpoints": true
     }
   ]
 }
