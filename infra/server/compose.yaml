@@ -77,7 +77,7 @@ services:
     environment: { <<: [*owner, *roles] }
 
   dump:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     profiles: [tools]
     volumes: ['${DB_CA}:/etc/ssl/database.pem:ro']
     command: ['sh', '-c', 'pg_dump --format=custom "$$OWNER_DATABASE_URL"']
