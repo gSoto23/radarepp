@@ -93,3 +93,47 @@ export const companiesSchema = z.object({
 });
 export type Companies = z.infer<typeof companiesSchema>;
 export type Company = Companies['companies'][number];
+
+/** What an account does before it works on its own. */
+export const setupSteps = [
+  'entered',
+  'equipment',
+  'people',
+  'induction',
+  'delivery',
+  'device',
+] as const;
+export type SetupStep = (typeof setupSteps)[number];
+
+/** How much each account is used. It counts, and says nothing about the people. */
+export const companyActivitySchema = z.object({
+  accounts: z.array(
+    z.object({
+      companyId: z.uuid(),
+      /** The last time one of its managers signed in. Null for who entered before it was noted. */
+      lastEntryAt: z.iso.datetime().nullable(),
+      lastScanAt: z.iso.datetime().nullable(),
+      /** Of the last seven days. */
+      scans: z.int().min(0),
+      pending: z.array(z.enum(setupSteps)),
+    }),
+  ),
+});
+export type CompanyActivity = z.infer<typeof companyActivitySchema>;
+export type AccountActivity = CompanyActivity['accounts'][number];
+
+export const noteInputSchema = z.object({ text: z.string().trim().min(1).max(1000) });
+export type NoteInput = z.infer<typeof noteInputSchema>;
+
+/** What the team of the platform writes about an account. The account never sees them. */
+export const notesSchema = z.object({
+  notes: z.array(
+    z.object({
+      id: z.uuid(),
+      text: z.string(),
+      writtenBy: z.string(),
+      createdAt: z.iso.datetime(),
+    }),
+  ),
+});
+export type Notes = z.infer<typeof notesSchema>;

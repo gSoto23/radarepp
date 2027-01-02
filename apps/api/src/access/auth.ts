@@ -9,7 +9,7 @@ import { Logger } from '@nestjs/common';
 import { describeError } from '../db/errors.js';
 import type { Env } from '../env.js';
 import type { Mail, MailService } from '../mail.service.js';
-import { accountOf, addressOf, isAdministrator, slugAt } from './accounts.js';
+import { accountOf, addressOf, isAdministrator, noteEntry, slugAt } from './accounts.js';
 import * as schema from './schema.js';
 
 const HOUR = 60 * 60;
@@ -128,6 +128,7 @@ export function createAuth(env: Env, db: NodePgDatabase, mail: MailService) {
             }
             return { data: { ...session, secondStep: secondStepPaths.has(context?.path ?? '') } };
           },
+          after: (session) => noteEntry(db, session),
         },
       },
     },

@@ -607,6 +607,7 @@ test('the role of the platform reads nothing that a company keeps, and no passwo
     'delete from billing.charges',
     'update billing.payments set amount = 1',
     `update auth.user set email = 'otro@example.test'`,
+    `update administration.notes set text = 'Otra cosa'`,
   ]) {
     await expect(admin.query(statement)).rejects.toMatchObject(denied);
   }
@@ -622,14 +623,27 @@ test('only the platform reaches what the accounts pay and how it is doing, and i
     ...['settings', 'agreements', 'charges', 'payments'].map((name) => `table billing.${name}`),
     'table system.errors',
     'table system.last_copy',
+    'table administration.notes',
+    'select * from administration.account_activity()',
     `select * from billing.active_users('2026-12-01')`,
   ];
   for (const statement of statements) {
     await expect(auth.query(statement)).rejects.toMatchObject({ code: '42501' });
     await expect(asCompanyA(() => app.query(statement))).rejects.toMatchObject({ code: '42501' });
   }
-  const { fields } = await admin.query(statements.at(-1) ?? '');
-  expect(fields.map(({ name }) => name)).toEqual(['company_id', 'plant', 'contractors']);
+  const answers = async (statement: string) =>
+    (await admin.query(statement)).fields.map(({ name }) => name);
+  expect(await answers(statements.at(-1) ?? '')).toEqual(['company_id', 'plant', 'contractors']);
+  expect(await answers(statements.at(-2) ?? '')).toEqual([
+    'company_id',
+    'scans',
+    'last_scan_at',
+    'done',
+  ]);
+  // Signing in writes when, and nothing else of a manager.
+  await expect(auth.query(`update managers set role = 'safety'`)).rejects.toMatchObject({
+    code: '42501',
+  });
   await Promise.all([auth.end(), admin.end()]);
 });
 

@@ -41,7 +41,7 @@ export class Browser {
 
   constructor(
     private readonly origin: string,
-    private readonly password: string,
+    readonly password: string,
     /** Of a company. Without it, the browser is at the address of the platform. */
     public slug = '',
     private readonly ip = `${network}.${++address}`,

@@ -28,6 +28,11 @@ const INVITATION_DAYS = 7;
 /** Of one company in a day, so nobody uses the invitations to fill the mail of others. */
 const MAX_INVITATIONS = 50;
 
+/** Who runs the platform. */
+export interface Administrator {
+  name: string;
+}
+
 export interface Manager {
   id: string;
   name: string;
@@ -91,10 +96,11 @@ export class AccessService implements OnApplicationShutdown {
   }
 
   /** For them the second step is not optional. */
-  async requireAdministrator(headers: IncomingHttpHeaders): Promise<void> {
+  async requireAdministrator(headers: IncomingHttpHeaders): Promise<Administrator> {
     const user = await this.session(headers);
     if (!(await isAdministrator(this.db, user.id))) throw new ForbiddenException();
     if (!user.twoFactorEnabled) throw new ForbiddenException(denied('SECOND_STEP_REQUIRED'));
+    return { name: user.name };
   }
 
   private async session(headers: IncomingHttpHeaders) {
