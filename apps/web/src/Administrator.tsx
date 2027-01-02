@@ -1,15 +1,4 @@
-import {
-  type AccountActivity,
-  type Billing,
-  bill,
-  type Company,
-  companiesSchema,
-  createdSchema,
-  type Device,
-  isCharged,
-  money,
-  trainingQueueSchema,
-} from '@radarepp/schema';
+import { type Company, companiesSchema, createdSchema } from '@radarepp/schema';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import {
   BrowserRouter,
@@ -28,32 +17,29 @@ import {
   AgreementPage,
   ChargePage,
   Charges,
-  isOwed,
-  left,
   PlatformSettings,
-  PlatformSummary,
-  sums,
   useBilling,
 } from './Billing.js';
 import { ManagersEditor } from './Managers.js';
 import { Confirm } from './Confirm.js';
-import { Devices, DeviceTable, isStation, isWrong, useDevices } from './Devices.js';
+import { Devices, DeviceTable, useDevices } from './Devices.js';
 import { Marks } from './Marks.js';
-import { today, written } from './dates.js';
+import { written } from './dates.js';
 import { Search } from './filters.js';
-import { AccountNotes, AccountUse, idleDays, pendingSteps, useActivity } from './Follow.js';
+import { AccountNotes, AccountUse, useActivity } from './Follow.js';
+import { accountsOf, signOf } from './accounts.js';
 import { field, Form } from './Form.js';
 import { Footer } from './Footer.js';
+import { Home } from './Home.js';
 import { Logo } from './Logo.js';
 import { Back, Waiting } from './Shell.js';
 import { Icon, Sign } from './signs.js';
-import { useSystemErrors } from './System.js';
-import { Task } from './Today.js';
 
 const path = '/administration/companies';
 
 const places = [
-  { to: '/cuentas', icon: 'home', name: 'Cuentas' },
+  { to: '/inicio', icon: 'home', name: 'Inicio' },
+  { to: '/cuentas', icon: 'badge', name: 'Cuentas' },
   { to: '/estaciones', icon: 'barrier', name: 'Estaciones' },
   { to: '/cobros', icon: 'document', name: 'Cobros' },
   { to: '/fotos', icon: 'person', name: 'Fotos' },
@@ -64,9 +50,9 @@ const places = [
 export function Administrator({ onSignOut }: { onSignOut: () => void }) {
   const frame = (children: ReactNode) => (
     <div className="shell">
-      <nav className="menu" aria-label="Principal">
+      <nav className="menu platform" aria-label="Principal">
         <span className="brand">
-          <Link to="/cuentas">
+          <Link to="/inicio">
             <Logo />
           </Link>
           <b>Admin</b>
@@ -84,6 +70,7 @@ export function Administrator({ onSignOut }: { onSignOut: () => void }) {
   return (
     <BrowserRouter>
       <Routes>
+        <Route path="/inicio" element={frame(<Home />)} />
         <Route path="/cuentas" element={frame(<Companies />)} />
         <Route path="/cuentas/nueva" element={frame(<NewCompany />)} />
         <Route path="/cuentas/:id" element={frame(<CompanyPage />)} />
@@ -96,78 +83,16 @@ export function Administrator({ onSignOut }: { onSignOut: () => void }) {
           path="/configuracion/:section?"
           element={frame(<PlatformSettings onSignOut={onSignOut} />)}
         />
-        <Route path="*" element={<Navigate to="/cuentas" replace />} />
+        <Route path="*" element={<Navigate to="/inicio" replace />} />
       </Routes>
     </BrowserRouter>
   );
 }
 
-type Standing = 'stop' | 'do' | 'go' | 'off';
-const ORDER: Standing[] = ['stop', 'do', 'go', 'off'];
-
-interface Account extends Company {
-  users: number | undefined;
-  /** What this month adds up to today. */
-  month: string;
-  owed: string;
-  stations: number;
-  standing: Standing;
-  /** The most urgent thing about it. */
-  text: string;
-}
-
-/** Puts together what each part knows about an account. */
-function accountsOf(
-  companies: Company[],
-  billing?: Billing,
-  devices: Device[] = [],
-  activity: AccountActivity[] = [],
-): Account[] {
-  const month = today().slice(0, 7);
-  return companies
-    .map((company): Account => {
-      const { id, active } = company;
-      const account = billing?.accounts.find((one) => one.id === id);
-      const charges = billing?.charges.filter(({ companyId }) => companyId === id) ?? [];
-      const own = devices.filter(({ companyId }) => companyId === id);
-      const agreement = account?.agreement;
-      const use = activity.find(({ companyId }) => companyId === id);
-      const idle = use && idleDays(use);
-      const [standing, text]: [Standing, string] = !active
-        ? ['off', 'Apagada']
-        : charges.some(({ status }) => status === 'overdue')
-          ? ['stop', 'Tiene un cobro vencido']
-          : own.some(({ status }) => status === 'stopped')
-            ? ['stop', 'Una estación no responde']
-            : own.some(isWrong)
-              ? ['do', 'Una estación necesita atención']
-              : account && !agreement
-                ? ['do', 'Sin precio']
-                : use && use.pending.length > 0
-                  ? ['do', pendingSteps(use.pending.length)]
-                  : idle
-                    ? ['do', `Sin uso hace ${idle} días`]
-                    : ['go', 'Al día'];
-      return {
-        ...company,
-        users: account && account.users.plant + account.users.contractors,
-        month:
-          account && agreement && isCharged(agreement, month)
-            ? money(bill(agreement, account.users).total, agreement.prices.currency)
-            : '–',
-        owed: charges.some(isOwed) ? sums(left(charges.filter(isOwed))) : '–',
-        stations: own.filter(isStation).length,
-        standing,
-        text,
-      };
-    })
-    .sort(
-      (a, b) =>
-        ORDER.indexOf(a.standing) - ORDER.indexOf(b.standing) || a.name.localeCompare(b.name, 'es'),
-    );
-}
-
 const columns = ['Usuarios activos', 'Este mes, hasta hoy', 'Por cobrar', 'Estaciones'];
+/** The list says only the most urgent thing. */
+const textOf = (standing: string, [first]: string[]) =>
+  first ?? (standing === 'off' ? 'Apagada' : 'Al día');
 const usersOf = (count: number) =>
   `${count} ${count === 1 ? 'usuario activo' : 'usuarios activos'}`;
 
@@ -175,8 +100,6 @@ function Companies() {
   const { data, error, reload } = useData(companiesSchema, path);
   const { data: billing } = useBilling();
   const { data: devices } = useDevices();
-  const { data: training } = useData(trainingQueueSchema, '/administration/training');
-  const { data: system } = useSystemErrors();
   const { data: activity } = useActivity();
   const [search, setSearch] = useState('');
   const accounts =
@@ -186,11 +109,6 @@ function Companies() {
   const shown = accounts?.filter(({ name, slug }) =>
     `${name} ${slug}`.toLocaleLowerCase('es').includes(wanted),
   );
-  const late = billing?.charges.filter(({ status }) => status === 'overdue').length ?? 0;
-  const wrong = devices?.devices.filter(isWrong).length ?? 0;
-  const free = billing?.accounts.filter((one) => one.active && !one.agreement).length ?? 0;
-  const waiting = training?.waiting ?? 0;
-  const failures = system?.errors.length ?? 0;
   return (
     <>
       <Banner
@@ -204,29 +122,6 @@ function Companies() {
       >
         {accounts && `${active.length} ${active.length === 1 ? 'activa' : 'activas'}`}
       </Banner>
-      {failures + late + wrong + free + waiting > 0 && (
-        <section className="tasks" aria-label="Por hacer">
-          <h2>Por hacer</h2>
-          <div>
-            <Task tone="stop" count={failures} to="/configuracion/sistema">
-              Errores del sistema
-            </Task>
-            <Task tone="stop" count={late} to="/cobros">
-              Cobros vencidos
-            </Task>
-            <Task tone="warn" count={wrong} to="/estaciones?ver=problemas">
-              Estaciones con problemas
-            </Task>
-            <Task tone="do" count={free} to="/cobros">
-              Cuentas sin precio
-            </Task>
-            <Task tone="do" count={waiting} to="/fotos">
-              Fotos por marcar
-            </Task>
-          </div>
-        </section>
-      )}
-      {billing && <PlatformSummary billing={billing} />}
       {!shown ? (
         <Waiting error={error} onRetry={reload} />
       ) : accounts?.length === 0 ? (
@@ -243,7 +138,7 @@ function Companies() {
                 ))}
                 <span />
               </li>
-              {shown.map(({ id, name, slug, users, month, owed, stations, standing, text }) => (
+              {shown.map(({ id, name, slug, users, month, owed, stations, standing, reasons }) => (
                 <li key={id} className="line">
                   <span className="grow">
                     <Link className="cover" to={`/cuentas/${id}`}>
@@ -253,7 +148,7 @@ function Companies() {
                     <small className="phone-only">{users !== undefined && usersOf(users)}</small>
                     {standing !== 'go' && (
                       <small className={`phone-only ${standing === 'stop' ? 'bad' : ''}`}>
-                        {text}
+                        {textOf(standing, reasons)}
                       </small>
                     )}
                   </span>
@@ -265,7 +160,7 @@ function Companies() {
                   <b
                     className={`summary ${{ stop: 'bad', do: '', go: 'good', off: '' }[standing]}`}
                   >
-                    {text}
+                    {textOf(standing, reasons)}
                   </b>
                 </li>
               ))}
@@ -277,13 +172,6 @@ function Companies() {
     </>
   );
 }
-
-const signOf: Record<Standing, ReactNode> = {
-  stop: <Sign tone="stop" show="cross" size={36} />,
-  do: <Sign tone="do" show="document" size={34} />,
-  go: <Sign tone="go" show="check" size={32} label="Al día" />,
-  off: <span className="quiet phone-only" />,
-};
 
 const State = ({ active }: { active: boolean }) =>
   active ? (

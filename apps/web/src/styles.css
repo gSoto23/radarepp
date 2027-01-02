@@ -1100,6 +1100,11 @@ input[type='color'] {
 
 /* Six names in the menu, whole. */
 @media (width < 500px) {
+  /* One of them is long, so each takes what it needs. */
+  .menu.platform {
+    grid-auto-columns: auto;
+  }
+
   .menu a:not(.pill) {
     font-size: 11px;
     letter-spacing: -0.2px;
@@ -1607,6 +1612,11 @@ section > h2 + .muted + .chips {
   font-weight: 700;
   line-height: 1.15;
   text-decoration: none;
+}
+
+/* The link covers its own line, and nothing else. */
+.line:has(.cover) {
+  position: relative;
 }
 
 .cover::after {

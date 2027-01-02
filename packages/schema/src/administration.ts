@@ -23,6 +23,7 @@ const reserved = [
   'fotos',
   'hoy',
   'induccion',
+  'inicio',
   'inducciones',
   'ingresos',
   'mail',

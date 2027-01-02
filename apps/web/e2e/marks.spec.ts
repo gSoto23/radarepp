@@ -72,7 +72,7 @@ test('el administrador de RadarEPP marca una foto, descarta otra y las descarga'
   await page.goto('/');
   await enterPassword(page, administrator.email, administrator.password);
   await enrol(page, administrator.password);
-  await expect(page.getByRole('heading', { name: 'Cuentas' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
   const problems = watch(page);
   const opened = page.waitForResponse(/administration\/training\/.+\/.+/);
   await page.getByRole('link', { name: 'Fotos', exact: true }).click();

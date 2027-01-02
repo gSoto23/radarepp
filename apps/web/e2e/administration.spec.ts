@@ -21,6 +21,8 @@ test('el administrador activa una cuenta, invita a su administrador y la apaga',
   await page.goto('/');
   await enterPassword(page, administrator.email, administrator.password);
   await enrol(page, administrator.password);
+  await expect(page.getByRole('heading', { name: 'Inicio' })).toBeVisible();
+  await page.getByRole('link', { name: 'Cuentas', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Cuentas' })).toBeVisible();
   await expectNoOverflow(page);
 

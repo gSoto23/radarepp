@@ -14,6 +14,7 @@ const path = '/administration/system';
 const REFRESH = 60_000;
 
 export const useSystemErrors = () => useData(systemErrorsSchema, `${path}/errors`);
+export const useSystem = () => useData(systemSchema, path);
 export const unsolved = (count: number) =>
   `${count} ${count === 1 ? 'error por resolver' : 'errores por resolver'}`;
 
@@ -82,7 +83,7 @@ interface StatusProps {
 
 /** Whether everything the platform needs answers, and what failed. */
 export function SystemStatus({ errors }: StatusProps) {
-  const { data, error, reload } = useData(systemSchema, path);
+  const { data, error, reload } = useSystem();
   const [message, setMessage] = useState('');
   useRepeated(reload, REFRESH);
   useRepeated(errors.reload, REFRESH);
