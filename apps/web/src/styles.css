@@ -2830,7 +2830,13 @@ body:has(.decision) {
   font-size: 17px;
 }
 
-.managers .photo {
+.team {
+  display: grid;
+  gap: 40px;
+}
+
+.managers .photo,
+.team .photo {
   width: 46px;
   height: 46px;
   font-size: 17px;

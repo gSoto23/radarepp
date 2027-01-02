@@ -7,7 +7,13 @@ import {
   type OnApplicationShutdown,
   UnauthorizedException,
 } from '@nestjs/common';
-import { type AccessDenied, type Me, type Providers, type Role } from '@radarepp/schema';
+import {
+  type AccessDenied,
+  type Me,
+  type PlatformAccess,
+  type Providers,
+  type Role,
+} from '@radarepp/schema';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq } from 'drizzle-orm';
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -19,7 +25,7 @@ import { ENV, type Env } from '../env.js';
 import { openPool } from '../db/pool.js';
 import { readToken } from '../link-token.js';
 import { MailService } from '../mail.service.js';
-import { accountOf, addressOf, isAdministrator, slugAt } from './accounts.js';
+import { accountOf, addressOf, platformAccessOf, slugAt } from './accounts.js';
 import { type Auth, createAuth, forgetLinks, passwordAddress } from './auth.js';
 import { administrators, companies, managers, user } from './schema.js';
 
@@ -28,9 +34,10 @@ const INVITATION_DAYS = 7;
 /** Of one company in a day, so nobody uses the invitations to fill the mail of others. */
 const MAX_INVITATIONS = 50;
 
-/** Who runs the platform. */
-export interface Administrator {
+/** Who runs the platform, or helps to. */
+export interface PlatformUser {
   name: string;
+  access: PlatformAccess;
 }
 
 export interface Manager {
@@ -72,10 +79,14 @@ export class AccessService implements OnApplicationShutdown {
     const user = await this.session(headers);
     const { id, name, email } = user;
     const person = { id, name, email, secondStep: Boolean(user.twoFactorEnabled) };
-    if (await isAdministrator(this.db, id)) {
+    const access = await platformAccessOf(this.db, id);
+    if (access) {
       if (!person.secondStep) throw new ForbiddenException(denied('SECOND_STEP_REQUIRED'));
-      const companyId = await this.companyAt(headers);
-      if (!companyId) throw new ForbiddenException(denied('ADMINISTRATOR'));
+      // Only an administrator enters the accounts.
+      const companyId = access === 'administrator' ? await this.companyAt(headers) : undefined;
+      if (!companyId) {
+        throw new ForbiddenException({ ...denied('ADMINISTRATOR'), access } satisfies AccessDenied);
+      }
       return { ...person, companyId, role: 'safety', administrator: true };
     }
     const account = await accountOf(this.db, id);
@@ -96,11 +107,12 @@ export class AccessService implements OnApplicationShutdown {
   }
 
   /** For them the second step is not optional. */
-  async requireAdministrator(headers: IncomingHttpHeaders): Promise<Administrator> {
+  async identifyInPlatform(headers: IncomingHttpHeaders): Promise<PlatformUser> {
     const user = await this.session(headers);
-    if (!(await isAdministrator(this.db, user.id))) throw new ForbiddenException();
+    const access = await platformAccessOf(this.db, user.id);
+    if (!access) throw new ForbiddenException();
     if (!user.twoFactorEnabled) throw new ForbiddenException(denied('SECOND_STEP_REQUIRED'));
-    return { name: user.name };
+    return { name: user.name, access };
   }
 
   private async session(headers: IncomingHttpHeaders) {
@@ -113,13 +125,16 @@ export class AccessService implements OnApplicationShutdown {
     return found.user;
   }
 
-  /** Mails a new manager the way to choose a password. The link before this one stops working. */
+  /**
+   * Mails someone new the way to choose a password. The link before this one stops working.
+   * Without an account, it is for the team of the platform.
+   */
   async invite(
     person: { id: string; name: string; email: string },
-    { name: company, slug }: { name: string; slug: string },
+    account?: { name: string; slug: string },
   ) {
-    this.countInvitation(slug);
-    const address = addressOf(this.env.APP_URL, slug);
+    this.countInvitation(account?.slug ?? '');
+    const address = account ? addressOf(this.env.APP_URL, account.slug) : this.env.APP_URL;
     const token = randomBytes(24).toString('base64url');
     await forgetLinks(this.db, person.id);
     const { internalAdapter } = await this.auth.$context;
@@ -130,10 +145,12 @@ export class AccessService implements OnApplicationShutdown {
     });
     await this.mail.send({
       to: person.email,
-      subject: `${company} ya está en RadarEPP`,
+      subject: account
+        ? `${account.name} ya está en RadarEPP`
+        : 'Ya sos parte del equipo de RadarEPP',
       text: `Hola, ${person.name}:
 
-Ya podés entrar a ${company} en RadarEPP. Abrí este enlace para elegir tu contraseña. Sirve por ${INVITATION_DAYS} días y una sola vez:
+Ya podés entrar ${account ? `a ${account.name} en` : 'al portal de'} RadarEPP. Abrí este enlace para elegir tu contraseña. Sirve por ${INVITATION_DAYS} días y una sola vez:
 
 ${passwordAddress(address, token)}
 

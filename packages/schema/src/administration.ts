@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { roleSchema } from './access.js';
+import { roleSchema, teamRoleSchema } from './access.js';
 import { daySchema } from './equipment.js';
 
 /** Words that the platform uses in its own addresses, or that would pass for it. */
@@ -65,6 +65,10 @@ export const managerInputSchema = z.object({
 export type ManagerInput = z.infer<typeof managerInputSchema>;
 
 export const managerRoleSchema = managerInputSchema.pick({ role: true });
+
+export const teamInputSchema = managerInputSchema.extend({ role: teamRoleSchema });
+export type TeamInput = z.infer<typeof teamInputSchema>;
+export const teamRoleInputSchema = teamInputSchema.pick({ role: true });
 
 const managerListSchema = z.array(
   z.object({
@@ -138,3 +142,10 @@ export const notesSchema = z.object({
   ),
 });
 export type Notes = z.infer<typeof notesSchema>;
+
+/** Who runs the platform. The administrators are named only from the server. */
+export const teamSchema = z.object({
+  administrators: z.array(z.object({ name: z.string(), email: z.string() })),
+  members: z.array(managerListSchema.element.extend({ role: teamRoleSchema })),
+});
+export type Team = z.infer<typeof teamSchema>;

@@ -9,6 +9,8 @@ import {
   type PaymentInput,
   operator,
   periodName,
+  type PlatformAccess,
+  teamSchema,
 } from '@radarepp/schema';
 import { type CSSProperties, type ReactNode, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
@@ -17,13 +19,18 @@ import { Banner } from './Banner.js';
 import { Confirm } from './Confirm.js';
 import { today, whenExpires, written } from './dates.js';
 import { field, Form } from './Form.js';
-import { initials } from './Photo.js';
+import { usePlatformAccess } from './platform.js';
 import { SystemStatus, unsolved, useSystemErrors } from './System.js';
 import { AgreementForm, billingPath, BillTable, PriceSettings } from './Prices.js';
 import { Back, Waiting } from './Shell.js';
+import { TeamSettings } from './Team.js';
 import { Icon, Sign, type Tone } from './signs.js';
 
-export const useBilling = () => useData(billingSchema, billingPath);
+/** Support never asks for it: the server says no. */
+export const useBilling = () =>
+  useData(billingSchema, usePlatformAccess() === 'support' ? undefined : billingPath);
+const useTeam = () =>
+  useData(teamSchema, usePlatformAccess() === 'administrator' ? '/administration/team' : undefined);
 
 const signs = {
   open: { tone: 'do', show: 'other', label: 'Por cobrar' },
@@ -128,7 +135,9 @@ export function Charges() {
   const view = isView(asked) ? asked : '';
   const owed = data?.charges.filter(isOwed) ?? [];
   const late = owed.filter(({ status }) => status === 'overdue');
-  const without = data?.accounts.filter(({ active, agreement }) => active && !agreement) ?? [];
+  const priced = usePlatformAccess() === 'administrator';
+  const without =
+    (priced && data?.accounts.filter(({ active, agreement }) => active && !agreement)) || [];
   return (
     <>
       <Banner title="Cobros" drawing="reports">
@@ -207,6 +216,7 @@ export function ChargePage() {
   const { data, error, reload } = useBilling();
   const [message, setMessage] = useState('');
   const [cancelling, setCancelling] = useState(false);
+  const mayCancel = usePlatformAccess() === 'administrator';
   const charge = data?.charges.find((one) => one.id === id);
   if (!charge) {
     return (
@@ -308,7 +318,7 @@ export function ChargePage() {
               </label>
             </Form>
           </section>
-          {isOwed(charge) && paid === 0 && (
+          {mayCancel && isOwed(charge) && paid === 0 && (
             <button
               className="link"
               onClick={() => {
@@ -450,34 +460,44 @@ export function AgreementPage() {
 }
 
 const topics = [
-  { key: 'sistema', name: 'Estado del sistema', icon: 'settings' },
-  { key: 'precios', name: 'Precios sugeridos', icon: 'document' },
-  { key: 'empresa', name: 'Tu empresa', icon: 'home' },
-  { key: 'administradores', name: 'Súper administradores', icon: 'person' },
-] as const;
+  { key: 'sistema', name: 'Estado del sistema', icon: 'settings', also: ['support'] },
+  { key: 'precios', name: 'Precios sugeridos', icon: 'document', also: [] },
+  { key: 'empresa', name: 'Tu empresa', icon: 'home', also: ['support', 'billing'] },
+  { key: 'equipo', name: 'Equipo de RadarEPP', icon: 'person', also: [] },
+] as const satisfies { key: string; name: string; icon: string; also: PlatformAccess[] }[];
 type Topic = (typeof topics)[number]['key'];
 
 /** Like the settings of an account: a phone shows the list, and then one topic. */
 export function PlatformSettings({ onSignOut }: { onSignOut: () => void }) {
   const { section } = useParams();
-  const { data, error, reload } = useBilling();
+  const access = usePlatformAccess();
+  const billing = useBilling();
+  const team = useTeam();
   const errors = useSystemErrors();
-  const shown = topics.find(({ key }) => key === (section ?? 'sistema'))?.key;
+  const mine = topics.filter(
+    ({ also }) => access === 'administrator' || also.some((one) => one === access),
+  );
+  const shown = (section ? mine.find(({ key }) => key === section) : mine[0])?.key;
   if (!shown) return <Navigate to="/configuracion" replace />;
-  const count = data?.administrators.length ?? 0;
+  const count = team.data ? team.data.administrators.length + team.data.members.length : 0;
   const failures = errors.data?.errors.length ?? 0;
   const summaries: Record<Topic, string> = {
     sistema: !errors.data ? '' : failures > 0 ? unsolved(failures) : 'Sin errores por resolver',
     precios: 'Con los que empieza cada cuenta',
     empresa: operator.name,
-    administradores: data ? `${count} ${count === 1 ? 'persona' : 'personas'}` : '',
+    equipo: team.data ? `${count} ${count === 1 ? 'persona' : 'personas'}` : '',
   };
-  const contents: Record<Exclude<Topic, 'sistema'>, (data: Billing) => ReactNode> = {
-    precios: ({ settings }) => (
+  const contents: Record<Topic, () => ReactNode> = {
+    sistema: () => <SystemStatus errors={errors} />,
+    precios: () => (
       <section>
         <h2>Precios sugeridos</h2>
         <p className="muted">Cada cuenta nueva empieza con estos, y ahí se negocian.</p>
-        <PriceSettings settings={settings} reload={reload} />
+        {billing.data ? (
+          <PriceSettings settings={billing.data.settings} reload={billing.reload} />
+        ) : (
+          <Waiting error={billing.error} onRetry={billing.reload} />
+        )}
       </section>
     ),
     empresa: () => (
@@ -502,25 +522,12 @@ export function PlatformSettings({ onSignOut }: { onSignOut: () => void }) {
         </dl>
       </section>
     ),
-    administradores: ({ administrators }) => (
-      <section>
-        <h2>Súper administradores</h2>
-        <p className="muted">Entran a todas las cuentas. Se nombran solo desde el servidor.</p>
-        <ul className="list">
-          {administrators.map(({ name, email }) => (
-            <li className="line" key={email}>
-              <span className="photo" aria-hidden="true">
-                {initials(name)}
-              </span>
-              <span className="grow">
-                <b>{name}</b>
-                <small className="address">{email}</small>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </section>
-    ),
+    equipo: () =>
+      team.data ? (
+        <TeamSettings team={team.data} reload={team.reload} />
+      ) : (
+        <Waiting error={team.error} onRetry={team.reload} />
+      ),
   };
   return (
     <>
@@ -530,7 +537,7 @@ export function PlatformSettings({ onSignOut }: { onSignOut: () => void }) {
       <div className={`settings ${section ? 'inside' : ''}`}>
         <div className="topics">
           <nav aria-label="Configuración">
-            {topics.map(({ key, name, icon }) => (
+            {mine.map(({ key, name, icon }) => (
               <Link
                 key={key}
                 className="line"
@@ -556,13 +563,7 @@ export function PlatformSettings({ onSignOut }: { onSignOut: () => void }) {
           <div className="phone-only">
             <Back to="/configuracion" />
           </div>
-          {shown === 'sistema' ? (
-            <SystemStatus errors={errors} />
-          ) : data ? (
-            contents[shown](data)
-          ) : (
-            <Waiting error={error} onRetry={reload} />
-          )}
+          {contents[shown]()}
         </div>
       </div>
     </>

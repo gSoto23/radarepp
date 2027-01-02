@@ -4,6 +4,15 @@ import { z } from 'zod';
 export const roleSchema = z.enum(['safety', 'warehouse']);
 export type Role = z.infer<typeof roleSchema>;
 
+/**
+ * Who helps to run the platform. `support` follows the accounts and the stations, and `billing`
+ * writes invoices and payments. None of them sees what an account keeps.
+ */
+export const teamRoleSchema = z.enum(['support', 'billing']);
+export type TeamRole = z.infer<typeof teamRoleSchema>;
+export const platformAccessSchema = z.enum(['administrator', ...teamRoleSchema.options]);
+export type PlatformAccess = z.infer<typeof platformAccessSchema>;
+
 /** The signed-in manager. */
 export const meSchema = z.object({
   name: z.string(),
@@ -31,6 +40,8 @@ export const accessDeniedSchema = z.object({
   ]),
   /** Where to go, with `OTHER_ADDRESS`. */
   address: z.url().optional(),
+  /** What it may do there, with `ADMINISTRATOR`. */
+  access: platformAccessSchema.optional(),
 });
 export type AccessDenied = z.infer<typeof accessDeniedSchema>;
 

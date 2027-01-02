@@ -72,7 +72,7 @@ export function App() {
         />
       );
     case 'ADMINISTRATOR':
-      return base ? null : <Administrator onSignOut={() => void signOut()} />;
+      return base ? null : <Administrator access={state.access} onSignOut={() => void signOut()} />;
     case 'OFFLINE':
       return (
         <Screen scene="warning">

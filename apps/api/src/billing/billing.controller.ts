@@ -20,7 +20,7 @@ import {
   type PaymentInput,
   paymentInputSchema,
 } from '@radarepp/schema';
-import { ForAdministrators } from '../access/access.guard.js';
+import { AlsoForTeam, ForAdministrators } from '../access/access.guard.js';
 import { Validate } from '../validate.js';
 import { BillingService } from './billing.service.js';
 
@@ -29,6 +29,7 @@ import { BillingService } from './billing.service.js';
 export class BillingController {
   constructor(@Inject(BillingService) private readonly billing: BillingService) {}
 
+  @AlsoForTeam('billing')
   @Get()
   read(): Promise<Billing> {
     return this.billing.read();
@@ -49,6 +50,7 @@ export class BillingController {
     return this.billing.agree(companyId, input);
   }
 
+  @AlsoForTeam('billing')
   @Put('charges/:id')
   @HttpCode(204)
   setInvoice(
@@ -64,6 +66,7 @@ export class BillingController {
     return this.billing.cancel(id);
   }
 
+  @AlsoForTeam('billing')
   @Post('charges/:id/payments')
   @HttpCode(204)
   pay(
@@ -73,6 +76,7 @@ export class BillingController {
     return this.billing.pay(id, input);
   }
 
+  @AlsoForTeam('billing')
   @Delete('payments/:id')
   @HttpCode(204)
   removePayment(@Param('id', ParseUUIDPipe) id: string): Promise<void> {

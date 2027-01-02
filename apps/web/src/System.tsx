@@ -7,13 +7,16 @@ import {
 import { useState } from 'react';
 import { explainError, send, useData, useRepeated } from './api.js';
 import { moment } from './dates.js';
+import { usePlatformAccess } from './platform.js';
 import { Waiting } from './Shell.js';
 import { Sign } from './signs.js';
 
 const path = '/administration/system';
 const REFRESH = 60_000;
 
-export const useSystemErrors = () => useData(systemErrorsSchema, `${path}/errors`);
+/** Billing never asks for it: the server says no. */
+export const useSystemErrors = () =>
+  useData(systemErrorsSchema, usePlatformAccess() === 'billing' ? undefined : `${path}/errors`);
 export const useSystem = () => useData(systemSchema, path);
 export const unsolved = (count: number) =>
   `${count} ${count === 1 ? 'error por resolver' : 'errores por resolver'}`;

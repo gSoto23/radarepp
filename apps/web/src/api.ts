@@ -168,10 +168,11 @@ export function useSettled(text: string): string {
 }
 
 /** Reads when the screen opens, and again with `reload`. `schema` must be a constant. */
-export function useData<T extends z.ZodType>(schema: T, path: string) {
+export function useData<T extends z.ZodType>(schema: T, path: string | undefined) {
   const [state, setState] = useState<Loaded<z.output<T>>>();
   const asked = useRef(0);
   const reload = useCallback(() => {
+    if (path === undefined) return Promise.resolve();
     // An answer that arrives late, after asking for something else, does not count.
     const turn = ++asked.current;
     return read(schema, path).then(

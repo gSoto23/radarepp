@@ -1,6 +1,6 @@
 import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Put } from '@nestjs/common';
 import type { System, SystemErrors } from '@radarepp/schema';
-import { ForAdministrators } from '../access/access.guard.js';
+import { AlsoForTeam, ForAdministrators } from '../access/access.guard.js';
 import { SystemService } from './system.service.js';
 
 /** How the platform is doing. No account can enter here. */
@@ -9,16 +9,19 @@ import { SystemService } from './system.service.js';
 export class SystemController {
   constructor(@Inject(SystemService) private readonly system: SystemService) {}
 
+  @AlsoForTeam('support')
   @Get()
   status(): Promise<System> {
     return this.system.status();
   }
 
+  @AlsoForTeam('support')
   @Get('errors')
   errors(): Promise<SystemErrors> {
     return this.system.errors();
   }
 
+  @AlsoForTeam('support')
   @Put('errors/:id/resolved')
   @HttpCode(204)
   resolve(@Param('id', ParseUUIDPipe) id: string): Promise<void> {

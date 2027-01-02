@@ -1,6 +1,6 @@
 import { Controller, Delete, Get, HttpCode, Inject, Param, ParseUUIDPipe } from '@nestjs/common';
 import type { Devices } from '@radarepp/schema';
-import { ForAdministrators } from '../access/access.guard.js';
+import { AlsoForTeam, ForAdministrators } from '../access/access.guard.js';
 import { DevicesService } from './devices.service.js';
 import { PhonesService } from './phones.service.js';
 
@@ -13,11 +13,13 @@ export class DevicesController {
     @Inject(PhonesService) private readonly phones: PhonesService,
   ) {}
 
+  @AlsoForTeam('support')
   @Get()
   async list(): Promise<Devices> {
     return { devices: await this.devices.list() };
   }
 
+  @AlsoForTeam('support')
   @Delete(':companyId/:id')
   @HttpCode(204)
   disconnect(

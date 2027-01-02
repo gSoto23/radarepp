@@ -69,7 +69,7 @@ test('el administrador activa una cuenta, invita a su administrador y la apaga',
   await topics.getByRole('link', { name: /Precios sugeridos/ }).click();
   await expect(page.getByRole('heading', { name: 'Precios sugeridos' })).toBeVisible();
   await expectNoOverflow(page);
-  await page.goto('/configuracion/administradores');
+  await page.goto('/configuracion/equipo');
   await expect(page.getByText(administrator.email)).toBeVisible();
   await expectNoOverflow(page);
   await page.getByRole('link', { name: 'Cuentas', exact: true }).click();
