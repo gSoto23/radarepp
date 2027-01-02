@@ -309,7 +309,8 @@ small {
   border-top: 1px solid var(--line);
 }
 
-.failures pre {
+.failures pre,
+.logs pre {
   max-height: 320px;
   margin: 8px 0 0;
   padding: 14px;
@@ -322,6 +323,84 @@ small {
 
 .failures small {
   overflow-wrap: anywhere;
+}
+
+/* Each failure takes one line, and opens. */
+.logs ul {
+  padding: 0;
+  list-style: none;
+}
+
+.logs .columns {
+  display: none;
+}
+
+.logs li {
+  border-top: 1px solid var(--line);
+}
+
+.logs details[open] {
+  padding-bottom: 16px;
+}
+
+.logs summary {
+  display: grid;
+  grid-template-columns: 24px auto auto 1fr 18px;
+  gap: 1px 10px;
+  align-items: center;
+  padding: 9px 0;
+  color: var(--gray);
+  font-size: 14px;
+  line-height: 1.3;
+  list-style: none;
+  cursor: pointer;
+}
+
+.logs summary::-webkit-details-marker {
+  display: none;
+}
+
+.logs summary > :first-child {
+  grid-row: 1 / 3;
+}
+
+.logs summary b {
+  grid-column: 2 / 5;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.logs summary > :last-child {
+  grid-area: 1 / 5 / 3;
+  rotate: -90deg;
+}
+
+.logs [open] summary > :last-child {
+  rotate: 90deg;
+}
+
+@media (min-width: 960px) {
+  .logs .columns,
+  .logs summary {
+    display: grid;
+    grid-template-columns: 24px 3fr 2fr 70px 170px 18px;
+    gap: 14px;
+    align-items: center;
+    font-size: 15px;
+  }
+
+  .logs .columns {
+    padding-bottom: 8px;
+  }
+
+  .logs summary > *,
+  .logs summary > :last-child {
+    grid-area: auto !important;
+  }
+
+  .logs .times span {
+    display: none;
+  }
 }
 
 /* On a phone each figure takes a line, so a date is never cut in two. */

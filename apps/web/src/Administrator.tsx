@@ -25,6 +25,7 @@ import {
   PlatformSettings,
   useBilling,
 } from './Billing.js';
+import { AccountLogs } from './Logs.js';
 import { AccountEditor } from './Managers.js';
 import { Confirm } from './Confirm.js';
 import { Devices, DeviceTable, useDevices } from './Devices.js';
@@ -40,7 +41,6 @@ import { Logo } from './Logo.js';
 import { PlatformContext, usePlatformAccess } from './platform.js';
 import { Back, Waiting } from './Shell.js';
 import { Icon, Sign } from './signs.js';
-import { AccountLogs } from './System.js';
 
 const path = '/administration/companies';
 

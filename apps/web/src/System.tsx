@@ -1,15 +1,11 @@
 import {
-  accountErrorsSchema,
-  companiesSchema,
   type SystemCheck,
   type SystemError,
   systemErrorsSchema,
   systemSchema,
 } from '@radarepp/schema';
-import { type ReactNode, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { useState } from 'react';
 import { explainError, send, useData, useRepeated } from './api.js';
-import { Banner } from './Banner.js';
 import { moment } from './dates.js';
 import { usePlatformAccess } from './platform.js';
 import { Waiting } from './Shell.js';
@@ -84,77 +80,68 @@ const titles: Record<string, string> = {
     'Llegaron demasiados pedidos a la vez y uno tuvo que esperar',
 };
 
-/** One failure, with what there is to do about it. */
-function Failure({ failure: one, children }: { failure: SystemError; children: ReactNode }) {
-  return (
-    <li>
-      <span>
-        <b>{sources[one.source] ?? 'Sistema'}</b>
-        <small>{titles[one.title] ?? one.title}</small>
-        <small>
-          {one.times === 1
-            ? `Una vez, el ${moment(one.lastAt)}`
-            : `${one.times} veces, la última el ${moment(one.lastAt)}`}
-        </small>
-      </span>
-      <details>
-        <summary>Ver el detalle</summary>
-        <small>
-          {one.version && `Versión ${one.version.slice(0, 7)}. `}Empezó el {moment(one.firstAt)}
-        </small>
-        <pre>{one.detail}</pre>
-      </details>
-      {children}
-    </li>
-  );
+/** What a request was about, by the first word of its address. */
+const requests: Record<string, string> = {
+  accidents: 'Accidentes',
+  'account-copies': 'Copia de la cuenta',
+  brand: 'Marca de la cuenta',
+  'contractor-access': 'Enlace del contratista',
+  'contractor-documents': 'Contratistas',
+  'contractor-workers': 'Contratistas',
+  contractors: 'Contratistas',
+  'course-media': 'Cursos',
+  'course-speech': 'Cursos',
+  courses: 'Cursos',
+  deliveries: 'Entregas',
+  entries: 'Ingresos',
+  equipment: 'Equipo',
+  'gate-access': 'Portería',
+  'gate-connect': 'Portería',
+  'gate-phones': 'Portería',
+  'induction-attempts': 'Cursos',
+  joins: 'Solicitudes para unirse',
+  managers: 'Administradores',
+  orders: 'Pedidos',
+  people: 'Usuarios',
+  positions: 'Puestos',
+  profile: 'Perfil del trabajador',
+  replacements: 'Cambios de equipo',
+  reports: 'Reportes',
+  requests: 'Solicitudes de datos',
+  'station-reviews': 'Revisiones de la estación',
+  'station-settings': 'Estación',
+  'worker-access': 'Perfil del trabajador',
+};
+const actions: Record<string, string> = {
+  GET: 'Algo no cargó',
+  POST: 'Algo no se guardó',
+  PUT: 'Algo no se guardó',
+  DELETE: 'Algo no se borró',
+};
+
+/** What failed and where, in the words of the portal. */
+export function describe({ source, title }: SystemError): { what: string; where: string } {
+  const where = sources[source] ?? 'Sistema';
+  const [, method = '', about = ''] = /^([A-Z]+) \/api\/([\w-]+)/.exec(title) ?? [];
+  const action = actions[method];
+  return action
+    ? { what: action, where: requests[about] ?? where }
+    : { what: titles[title] ?? title, where };
 }
 
-/** What failed to one account. It is solved in the state of the system, for all of them. */
-export function AccountLogs() {
-  const { id = '' } = useParams();
-  const companies = useData(companiesSchema, '/administration/companies');
-  const { data, error, reload } = useData(accountErrorsSchema, `${path}/accounts/${id}/errors`);
-  useRepeated(reload, REFRESH);
-  const company = companies.data?.companies.find((one) => one.id === id);
-  return (
-    <>
-      <Banner title="Logs" back={`/cuentas/${id}`} drawing="controls">
-        {company?.name}
-      </Banner>
-      <section className="stack">
-        <h2>Errores de esta cuenta</h2>
-        {!data ? (
-          <Waiting error={error} onRetry={reload} />
-        ) : data.errors.length === 0 ? (
-          <p className="muted">No hay errores registrados de esta cuenta.</p>
-        ) : (
-          <>
-            <p className="muted">
-              Lo que le falló en los últimos 90 días, sin datos de las personas.
-            </p>
-            <Link className="link" to="/configuracion/sistema">
-              Marcar los resueltos en Estado del sistema
-            </Link>
-            <ul className="list failures" aria-label="Errores">
-              {data.errors.map((one) => (
-                <Failure key={one.id} failure={one}>
-                  <span className="row">
-                    {one.resolved ? (
-                      <Sign tone="go" show="check" size={28} label="" />
-                    ) : (
-                      <Sign tone="stop" show="cross" size={28} label="" />
-                    )}
-                    <b>{one.resolved ? 'Resuelto' : 'Por resolver'}</b>
-                  </span>
-                </Failure>
-              ))}
-            </ul>
-          </>
-        )}
-      </section>
-    </>
-  );
-}
+/** For who is going to fix it. */
+export const Detail = ({ failure: one }: { failure: SystemError }) => (
+  <>
+    <small>
+      {one.version && `Versión ${one.version.slice(0, 7)}. `}Empezó el {moment(one.firstAt)}
+    </small>
+    <pre>
+      {one.title}
+      {'\n'}
+      {one.detail}
+    </pre>
+  </>
+);
 
 interface StatusProps {
   errors: ReturnType<typeof useSystemErrors>;
@@ -222,17 +209,33 @@ export function SystemStatus({ errors }: StatusProps) {
               sale una sola vez.
             </p>
             <ul className="list failures">
-              {errors.data.errors.map((one) => (
-                <Failure key={one.id} failure={one}>
-                  <button
-                    className="link"
-                    aria-label={`Ya está resuelto: ${one.title}`}
-                    onClick={() => void resolve(one)}
-                  >
-                    Ya está resuelto
-                  </button>
-                </Failure>
-              ))}
+              {errors.data.errors.map((one) => {
+                const { what, where } = describe(one);
+                return (
+                  <li key={one.id}>
+                    <span>
+                      <b>{where}</b>
+                      <small>{what}</small>
+                      <small>
+                        {one.times === 1
+                          ? `Una vez, el ${moment(one.lastAt)}`
+                          : `${one.times} veces, la última el ${moment(one.lastAt)}`}
+                      </small>
+                    </span>
+                    <details>
+                      <summary>Ver el detalle</summary>
+                      <Detail failure={one} />
+                    </details>
+                    <button
+                      className="link"
+                      aria-label={`Ya está resuelto: ${one.title}`}
+                      onClick={() => void resolve(one)}
+                    >
+                      Ya está resuelto
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </>
         )}
