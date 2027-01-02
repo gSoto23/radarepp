@@ -116,7 +116,6 @@ export type Charge = z.infer<typeof chargeSchema>;
 /** Everything about money, for who runs the platform. */
 export const billingSchema = z.object({
   settings: billingSettingsSchema,
-  administrators: z.array(z.object({ name: z.string(), email: z.string() })),
   accounts: z.array(
     z.object({
       id: z.uuid(),

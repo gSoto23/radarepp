@@ -239,7 +239,10 @@ describe('the address of each company', () => {
     expect((await browser.send('/api/administration/companies')).status).toBe(200);
     for (const slug of ['', 'no-existe']) {
       browser.slug = slug;
-      expect(await browser.me()).toEqual({ status: 403, body: { code: 'ADMINISTRATOR' } });
+      expect(await browser.me()).toEqual({
+        status: 403,
+        body: { code: 'ADMINISTRATOR', access: 'administrator' },
+      });
       expect((await browser.send('/api/people')).status).toBe(403);
     }
   });

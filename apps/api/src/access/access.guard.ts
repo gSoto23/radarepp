@@ -9,15 +9,17 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { LINK_HEADER } from '@radarepp/schema';
+import { LINK_HEADER, type TeamRole } from '@radarepp/schema';
 import type { Request } from 'express';
-import { AccessService, type Administrator, type Manager } from './access.service.js';
+import { AccessService, type Manager, type PlatformUser } from './access.service.js';
 
-type ManagerRequest = Request & { manager: Manager; administrator: Administrator };
+type ManagerRequest = Request & { manager: Manager; platformUser: PlatformUser };
 
 const PUBLIC = Symbol('PUBLIC');
 
 const ADMINISTRATORS = Symbol('ADMINISTRATORS');
+
+const TEAM = Symbol('TEAM');
 
 const WAREHOUSE = Symbol('WAREHOUSE');
 
@@ -27,6 +29,9 @@ export const Public = () => SetMetadata(PUBLIC, true);
 /** Only for who runs the platform, with the second step. A manager cannot enter. */
 export const ForAdministrators = () => SetMetadata(ADMINISTRATORS, true);
 
+/** Also for those of the team. Without it, a route of the platform is only for an administrator. */
+export const AlsoForTeam = (...roles: TeamRole[]) => SetMetadata(TEAM, roles);
+
 /** Also for a manager of the warehouse. Without it, a route is only for the ones of safety. */
 export const AlsoForWarehouse = () => SetMetadata(WAREHOUSE, true);
 
@@ -34,10 +39,10 @@ export const CurrentManager = createParamDecorator(
   (_: unknown, context): Manager => context.switchToHttp().getRequest<ManagerRequest>().manager,
 );
 
-/** Only in a route for administrators. */
-export const CurrentAdministrator = createParamDecorator(
-  (_: unknown, context): Administrator =>
-    context.switchToHttp().getRequest<ManagerRequest>().administrator,
+/** Only in a route of the platform. */
+export const CurrentPlatformUser = createParamDecorator(
+  (_: unknown, context): PlatformUser =>
+    context.switchToHttp().getRequest<ManagerRequest>().platformUser,
 );
 
 @Injectable()
@@ -63,7 +68,12 @@ export class AccessGuard implements CanActivate {
       return true;
     }
     if (marked(ADMINISTRATORS)) {
-      request.administrator = await this.access.requireAdministrator(request.headers);
+      const user = await this.access.identifyInPlatform(request.headers);
+      const team = this.reflector.get<TeamRole[] | undefined>(TEAM, context.getHandler()) ?? [];
+      if (user.access !== 'administrator' && !team.includes(user.access)) {
+        throw new ForbiddenException();
+      }
+      request.platformUser = user;
       return true;
     }
     request.manager = await this.access.identify(request.headers);

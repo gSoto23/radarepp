@@ -1,4 +1,4 @@
-import { LINK_HEADER, type Requirement, TERMS_VERSION } from '@radarepp/schema';
+import { LINK_HEADER, type Requirement, type TeamRole, TERMS_VERSION } from '@radarepp/schema';
 import { chromium, expect, type Page } from '@playwright/test';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -26,6 +26,26 @@ let lastNumber = 199_990_000;
 export const idNumber = () => String(++lastNumber);
 
 /** Who runs the platform. Removing it takes the companies with that name too. */
+/** Someone of the team of the platform, without the second step yet. */
+export async function newTeamMember(role: TeamRole) {
+  const owner = await connect();
+  const email = `${randomUUID()}@radarepp.test`;
+  const password = randomBytes(12).toString('hex');
+  await createManager(drizzle(owner), { name: 'Persona del Equipo', email, password });
+  await owner.query('insert into auth.team select id, $2 from auth.user where email = $1', [
+    email,
+    role,
+  ]);
+  return {
+    email,
+    password,
+    async remove() {
+      await owner.query('delete from auth.user where email = $1', [email]);
+      await owner.end();
+    },
+  };
+}
+
 export async function newAdministrator(company: string) {
   const owner = await connect();
   const email = `${randomUUID()}@radarepp.test`;

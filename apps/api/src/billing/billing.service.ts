@@ -80,7 +80,6 @@ export class BillingService implements OnApplicationShutdown {
       .orderBy(companies.name);
     return {
       settings: rules,
-      administrators: await this.access.administrators(),
       accounts: accounts.map(({ agreement, ...account }) => ({
         ...account,
         users: users.get(account.id) ?? NOBODY,

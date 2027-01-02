@@ -1,5 +1,14 @@
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, integer, pgSchema, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  boolean,
+  check,
+  integer,
+  pgSchema,
+  pgTable,
+  text,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { createdAt, id, time } from '../db/columns.js';
 
 const updatedAt = () => time('updated_at').notNull().defaultNow();
@@ -105,6 +114,17 @@ export const rateLimit = authSchema.table('rate_limit', {
 
 /** Who runs the platform. Only the owner of the database adds them: no route can. */
 export const administrators = authSchema.table('administrators', { userId: userId().primaryKey() });
+
+/** Who helps to run it, without entering any account. An administrator invites them. */
+export const team = authSchema.table(
+  'team',
+  {
+    userId: userId().primaryKey(),
+    role: text({ enum: ['support', 'billing'] }).notNull(),
+  },
+  // So no mistake turns someone of the team into an administrator.
+  (t) => [check('team_role_is_known', sql`${t.role} in ('support', 'billing')`)],
+);
 
 /** Which company each manager works for. One company per person until a client needs more. */
 export const managers = pgTable('managers', {

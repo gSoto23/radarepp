@@ -1,7 +1,8 @@
+import type { PlatformAccess } from '@radarepp/schema';
 import { and, eq, exists } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
-import { administrators, companies, managers, user } from './schema.js';
+import { administrators, companies, managers, team, user } from './schema.js';
 
 /** Only this server writes it. */
 const ACCOUNT_HEADER = 'x-account';
@@ -50,6 +51,16 @@ export async function accountOf(db: NodePgDatabase, userId: string) {
 /** Runs the platform, and enters every account. */
 export const isAdministrator = async (db: NodePgDatabase, userId: string): Promise<boolean> =>
   (await db.$count(administrators, eq(administrators.userId, userId))) > 0;
+
+/** What someone may do in the platform. Nothing for a manager of an account. */
+export async function platformAccessOf(
+  db: NodePgDatabase,
+  userId: string,
+): Promise<PlatformAccess | undefined> {
+  if (await isAdministrator(db, userId)) return 'administrator';
+  const [member] = await db.select({ role: team.role }).from(team).where(eq(team.userId, userId));
+  return member?.role;
+}
 
 /** When a manager entered. With the second step turned on, the password alone is not entering. */
 export async function noteEntry(

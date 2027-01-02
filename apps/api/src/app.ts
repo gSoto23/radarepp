@@ -11,6 +11,8 @@ import { readAccount } from './access/accounts.js';
 import { AdministrationController } from './administration/administration.controller.js';
 import { ManagersController } from './administration/managers.controller.js';
 import { AdministrationService } from './administration/administration.service.js';
+import { TeamController } from './administration/team.controller.js';
+import { TeamService } from './administration/team.service.js';
 import { BillingController } from './billing/billing.controller.js';
 import { BillingService } from './billing/billing.service.js';
 import { ContractorAccessController } from './contractors/contractor-access.controller.js';
@@ -121,6 +123,7 @@ class AppModule {
         DevicesController,
         BillingController,
         ManagersController,
+        TeamController,
         CopiesController,
         AccidentsController,
         BrandController,
@@ -163,6 +166,7 @@ class AppModule {
         JoinService,
         CopyService,
         AdministrationService,
+        TeamService,
         BillingService,
         CopiesService,
         AccidentsService,

@@ -1,10 +1,4 @@
-import {
-  type ManagerInput,
-  type ManagerList,
-  managersSchema,
-  type Role,
-  roleSchema,
-} from '@radarepp/schema';
+import { type ManagerList, managersSchema, type Role, roleSchema } from '@radarepp/schema';
 import { useState } from 'react';
 import { useAccount } from './Account.js';
 import { explainError, send, useData } from './api.js';
@@ -14,17 +8,33 @@ import { initials } from './Photo.js';
 import { roleNames } from './roles.js';
 import { Waiting } from './Shell.js';
 
-const roleHelp: Record<Role, string> = {
-  safety: 'Hace todo, y decide quién entra.',
-  warehouse: 'Solo entrega equipo y maneja los pedidos.',
+const roles: RoleTexts<Role> = {
+  safety: { name: roleNames.safety, help: 'Hace todo, y decide quién entra.' },
+  warehouse: { name: roleNames.warehouse, help: 'Solo entrega equipo y maneja los pedidos.' },
 };
+
+type RoleTexts<R extends string> = Record<R, { name: string; help: string }>;
+type Person<R extends string> = Omit<ManagerList[number], 'role'> & { role: R };
+
+/** The ones of an account. */
+export const AccountEditor = (
+  props: Omit<EditorProps<Role>, 'title' | 'roles' | 'options' | 'kept'>,
+) => (
+  <ManagersEditor
+    title="Administradores"
+    roles={roles}
+    options={roleSchema.options}
+    kept="Lo que firmó y aprobó se conserva con su nombre."
+    {...props}
+  />
+);
 
 /** For the settings of an account. */
 export function AccountManagers() {
   const { me } = useAccount();
   const { data, error, reload } = useData(managersSchema, '/managers');
   return data ? (
-    <ManagersEditor
+    <AccountEditor
       managers={data.managers}
       own={me.email}
       add="/managers"
@@ -39,8 +49,15 @@ export function AccountManagers() {
   );
 }
 
-interface EditorProps {
-  managers: ManagerList;
+interface EditorProps<R extends string> {
+  title: string;
+  roles: RoleTexts<R>;
+  options: readonly R[];
+  managers: Person<R>[];
+  /** What stays of someone who goes out. */
+  kept: string;
+  /** Without it, the only thing to do is to send an invitation again. */
+  editable?: boolean;
   /** Whoever is looking cannot change their own access. */
   own?: string;
   add: string;
@@ -48,8 +65,19 @@ interface EditorProps {
   reload: () => Promise<void>;
 }
 
-/** Who enters an account, by what they may do. */
-export function ManagersEditor({ managers, own, add, each, reload }: EditorProps) {
+/** Who enters, by what they may do. */
+export function ManagersEditor<R extends string>({
+  title,
+  roles,
+  options,
+  managers,
+  kept,
+  editable = true,
+  own,
+  add,
+  each,
+  reload,
+}: EditorProps<R>) {
   const [message, setMessage] = useState('');
   const [inviting, setInviting] = useState(false);
   const [open, setOpen] = useState<string>();
@@ -68,8 +96,8 @@ export function ManagersEditor({ managers, own, add, each, reload }: EditorProps
   return (
     <section className="managers">
       <div className="row spread">
-        <h2>Administradores</h2>
-        {!inviting && (
+        <h2>{title}</h2>
+        {editable && !inviting && (
           <button
             className="pill main"
             onClick={() => {
@@ -84,6 +112,8 @@ export function ManagersEditor({ managers, own, add, each, reload }: EditorProps
       <p role="status">{message}</p>
       {inviting && (
         <Invite
+          roles={roles}
+          options={options}
           add={add}
           reload={reload}
           onCancel={() => {
@@ -95,17 +125,21 @@ export function ManagersEditor({ managers, own, add, each, reload }: EditorProps
           }}
         />
       )}
-      {roleSchema.options.map((role) => {
+      {options.map((role) => {
         const group = managers.filter((manager) => manager.role === role);
         return (
           <div className="group" key={role}>
-            <h3>{roleNames[role]}</h3>
-            <p className="muted">{roleHelp[role]}</p>
+            <h3>{roles[role].name}</h3>
+            <p className="muted">{roles[role].help}</p>
             <ul className="list">
               {group.map((manager) => (
                 <li key={manager.id}>
                   <ManagerLine
                     manager={manager}
+                    roles={roles}
+                    options={options}
+                    kept={kept}
+                    editable={editable}
                     path={`${each}/${manager.id}`}
                     own={manager.email === own}
                     open={open === manager.id}
@@ -125,8 +159,12 @@ export function ManagersEditor({ managers, own, add, each, reload }: EditorProps
   );
 }
 
-interface LineProps {
-  manager: ManagerList[number];
+interface LineProps<R extends string> {
+  manager: Person<R>;
+  roles: RoleTexts<R>;
+  options: readonly R[];
+  kept: string;
+  editable: boolean;
   path: string;
   own: boolean;
   open: boolean;
@@ -134,10 +172,21 @@ interface LineProps {
   run: (work: () => Promise<unknown>, done: string) => Promise<void>;
 }
 
-function ManagerLine({ manager, path, own, open, onToggle, run }: LineProps) {
+function ManagerLine<R extends string>({
+  manager,
+  roles,
+  options,
+  kept,
+  editable,
+  path,
+  own,
+  open,
+  onToggle,
+  run,
+}: LineProps<R>) {
   const { id, name, email, role, entered } = manager;
   const [removing, setRemoving] = useState(false);
-  const other = role === 'safety' ? 'warehouse' : 'safety';
+  const others = options.filter((one) => one !== role);
   return (
     <>
       <div className="line">
@@ -152,24 +201,26 @@ function ManagerLine({ manager, path, own, open, onToggle, run }: LineProps) {
         {own ? (
           <span className="muted">Vos</span>
         ) : (
-          <button
-            className="link"
-            aria-label={`${open ? 'Cerrar' : 'Cambiar'} el acceso de ${name}`}
-            aria-expanded={open}
-            aria-controls={`manager-${id}`}
-            onClick={() => {
-              setRemoving(false);
-              onToggle();
-            }}
-          >
-            {open ? 'Cerrar' : 'Cambiar'}
-          </button>
+          (editable || !entered) && (
+            <button
+              className="link"
+              aria-label={`${open ? 'Cerrar' : 'Cambiar'} el acceso de ${name}`}
+              aria-expanded={open}
+              aria-controls={`manager-${id}`}
+              onClick={() => {
+                setRemoving(false);
+                onToggle();
+              }}
+            >
+              {open ? 'Cerrar' : 'Cambiar'}
+            </button>
+          )
         )}
       </div>
       <div className="manager-options" id={`manager-${id}`} hidden={!open}>
         {removing ? (
           <Confirm
-            question={`${name} sale de inmediato y no puede volver a entrar. Lo que firmó y aprobó se conserva con su nombre.`}
+            question={`${name} sale de inmediato y no puede volver a entrar. ${kept}`}
             action="Quitar el acceso"
             onCancel={() => {
               setRemoving(false);
@@ -193,25 +244,31 @@ function ManagerLine({ manager, path, own, open, onToggle, run }: LineProps) {
                 Mandar otra invitación
               </button>
             )}
-            <button
-              className="pill gray"
-              onClick={() =>
-                void run(
-                  () => send(path, { role: other }, 'PUT'),
-                  `${name} ahora es de ${roleNames[other]}.`,
-                )
-              }
-            >
-              Pasar a {roleNames[other]}
-            </button>
-            <button
-              className="pill gray bad"
-              onClick={() => {
-                setRemoving(true);
-              }}
-            >
-              Quitar
-            </button>
+            {editable &&
+              others.map((other) => (
+                <button
+                  className="pill gray"
+                  key={other}
+                  onClick={() =>
+                    void run(
+                      () => send(path, { role: other }, 'PUT'),
+                      `${name} ahora es de ${roles[other].name}.`,
+                    )
+                  }
+                >
+                  Pasar a {roles[other].name}
+                </button>
+              ))}
+            {editable && (
+              <button
+                className="pill gray bad"
+                onClick={() => {
+                  setRemoving(true);
+                }}
+              >
+                Quitar
+              </button>
+            )}
           </>
         )}
       </div>
@@ -219,14 +276,23 @@ function ManagerLine({ manager, path, own, open, onToggle, run }: LineProps) {
   );
 }
 
-interface InviteProps {
+interface InviteProps<R extends string> {
+  roles: RoleTexts<R>;
+  options: readonly R[];
   add: string;
   reload: () => Promise<void>;
   onCancel: () => void;
   onDone: (email: string) => void;
 }
 
-function Invite({ add, reload, onCancel, onDone }: InviteProps) {
+function Invite<R extends string>({
+  roles,
+  options,
+  add,
+  reload,
+  onCancel,
+  onDone,
+}: InviteProps<R>) {
   return (
     <div className="invite">
       <div className="row spread">
@@ -238,10 +304,10 @@ function Invite({ add, reload, onCancel, onDone }: InviteProps) {
       <Form
         action="Mandar la invitación"
         onSubmit={async (data) => {
-          const person: ManagerInput = {
+          const person = {
             name: field(data, 'name'),
             email: field(data, 'email'),
-            role: roleSchema.parse(data.get('role')),
+            role: field(data, 'role'),
           };
           try {
             await send(add, person);
@@ -274,12 +340,12 @@ function Invite({ add, reload, onCancel, onDone }: InviteProps) {
         <fieldset className="choices">
           <legend>¿Qué puede hacer?</legend>
           <ul>
-            {roleSchema.options.map((role) => (
+            {options.map((role) => (
               <li key={role}>
                 <label>
                   <span className="grow">
-                    <b>{roleNames[role]}</b>
-                    <small>{roleHelp[role]}</small>
+                    <b>{roles[role].name}</b>
+                    <small>{roles[role].help}</small>
                   </span>
                   <input type="radio" name="role" value={role} required />
                 </label>

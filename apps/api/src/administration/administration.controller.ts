@@ -23,8 +23,8 @@ import {
   type Notes,
   type Role,
 } from '@radarepp/schema';
-import { CurrentAdministrator, ForAdministrators } from '../access/access.guard.js';
-import type { Administrator } from '../access/access.service.js';
+import { AlsoForTeam, CurrentPlatformUser, ForAdministrators } from '../access/access.guard.js';
+import type { PlatformUser } from '../access/access.service.js';
 import { Validate } from '../validate.js';
 import { AdministrationService } from './administration.service.js';
 
@@ -35,31 +35,36 @@ export class AdministrationController {
     @Inject(AdministrationService) private readonly administration: AdministrationService,
   ) {}
 
+  @AlsoForTeam('support')
   @Get('companies')
   list(): Promise<Companies> {
     return this.administration.list();
   }
 
+  @AlsoForTeam('support')
   @Get('activity')
   activity(): Promise<CompanyActivity> {
     return this.administration.activity();
   }
 
+  @AlsoForTeam('support')
   @Get('companies/:id/notes')
   notes(@Param('id', ParseUUIDPipe) id: string): Promise<Notes> {
     return this.administration.notes(id);
   }
 
+  @AlsoForTeam('support')
   @Post('companies/:id/notes')
   @HttpCode(204)
   addNote(
-    @CurrentAdministrator() { name }: Administrator,
+    @CurrentPlatformUser() { name }: PlatformUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new Validate(noteInputSchema)) { text }: NoteInput,
   ): Promise<void> {
     return this.administration.addNote(id, text, name);
   }
 
+  @AlsoForTeam('support')
   @Delete('notes/:id')
   @HttpCode(204)
   removeNote(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
@@ -88,6 +93,7 @@ export class AdministrationController {
     return this.administration.addManager(id, input);
   }
 
+  @AlsoForTeam('support')
   @Post('managers/:id/invitation')
   @HttpCode(204)
   invite(@Param('id', ParseUUIDPipe) id: string): Promise<void> {

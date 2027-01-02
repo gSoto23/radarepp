@@ -588,6 +588,7 @@ test('company data and access data stay apart', async () => {
   await expect(
     auth.query('insert into auth.administrators select id from auth.user limit 1'),
   ).rejects.toMatchObject(denied);
+  await expect(auth.query(`update auth.team set role = 'support'`)).rejects.toMatchObject(denied);
   await auth.end();
 });
 
@@ -603,6 +604,7 @@ test('the role of the platform reads nothing that a company keeps, and no passwo
     'select token from auth.session',
     'select secret from auth.two_factor',
     'select * from auth.administrators',
+    'insert into auth.administrators select id from auth.user limit 1',
     'delete from companies',
     'delete from billing.charges',
     'update billing.payments set amount = 1',
@@ -611,6 +613,10 @@ test('the role of the platform reads nothing that a company keeps, and no passwo
   ]) {
     await expect(admin.query(statement)).rejects.toMatchObject(denied);
   }
+  // It names the team, and not even there an administrator.
+  await expect(
+    admin.query(`insert into auth.team select id, 'administrator' from auth.user limit 1`),
+  ).rejects.toMatchObject({ code: '23514' });
   await admin.end();
 });
 

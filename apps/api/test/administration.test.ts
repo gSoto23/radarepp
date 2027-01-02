@@ -52,7 +52,10 @@ test('without the second step, nobody runs the platform', async () => {
   expect(await browser.me()).toEqual({ status: 403, body: { code: 'SECOND_STEP_REQUIRED' } });
   expect((await browser.send(`${at}/companies`)).status).toBe(403);
   await browser.enroll();
-  expect(await browser.me()).toEqual({ status: 403, body: { code: 'ADMINISTRATOR' } });
+  expect(await browser.me()).toEqual({
+    status: 403,
+    body: { code: 'ADMINISTRATOR', access: 'administrator' },
+  });
   expect((await browser.send(`${at}/companies`)).status).toBe(200);
 });
 

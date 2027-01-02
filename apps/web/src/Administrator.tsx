@@ -1,5 +1,10 @@
-import { type Company, companiesSchema, createdSchema } from '@radarepp/schema';
-import { type CSSProperties, type ReactNode, useState } from 'react';
+import {
+  type Company,
+  companiesSchema,
+  createdSchema,
+  type PlatformAccess,
+} from '@radarepp/schema';
+import { type ComponentProps, type CSSProperties, type ReactNode, useState } from 'react';
 import {
   BrowserRouter,
   Link,
@@ -20,7 +25,7 @@ import {
   PlatformSettings,
   useBilling,
 } from './Billing.js';
-import { ManagersEditor } from './Managers.js';
+import { AccountEditor } from './Managers.js';
 import { Confirm } from './Confirm.js';
 import { Devices, DeviceTable, useDevices } from './Devices.js';
 import { Marks } from './Marks.js';
@@ -32,32 +37,48 @@ import { field, Form } from './Form.js';
 import { Footer } from './Footer.js';
 import { Home } from './Home.js';
 import { Logo } from './Logo.js';
+import { PlatformContext, usePlatformAccess } from './platform.js';
 import { Back, Waiting } from './Shell.js';
 import { Icon, Sign } from './signs.js';
 
 const path = '/administration/companies';
 
-const places = [
-  { to: '/inicio', icon: 'home', name: 'Inicio' },
-  { to: '/cuentas', icon: 'badge', name: 'Cuentas' },
-  { to: '/estaciones', icon: 'barrier', name: 'Estaciones' },
-  { to: '/cobros', icon: 'document', name: 'Cobros' },
+interface Place {
+  to: string;
+  icon: ComponentProps<typeof Icon>['name'];
+  name: string;
+  /** Besides the administrator. */
+  also?: PlatformAccess;
+}
+const settings: Place = { to: '/configuracion', icon: 'settings', name: 'Configuración' };
+const places: Place[] = [
+  { to: '/inicio', icon: 'home', name: 'Inicio', also: 'support' },
+  { to: '/cuentas', icon: 'badge', name: 'Cuentas', also: 'support' },
+  { to: '/estaciones', icon: 'barrier', name: 'Estaciones', also: 'support' },
+  { to: '/cobros', icon: 'document', name: 'Cobros', also: 'billing' },
   { to: '/fotos', icon: 'person', name: 'Fotos' },
-  { to: '/configuracion', icon: 'settings', name: 'Configuración' },
-] as const;
+];
+
+interface AdministratorProps {
+  access: PlatformAccess | undefined;
+  onSignOut: () => void;
+}
 
 /** For who runs the platform. What is inside of an account is seen at its address. */
-export function Administrator({ onSignOut }: { onSignOut: () => void }) {
+export function Administrator({ access = 'support', onSignOut }: AdministratorProps) {
+  const full = access === 'administrator';
+  const mine = places.filter(({ also }) => full || also === access);
+  const first = mine[0]?.to ?? '/configuracion';
   const frame = (children: ReactNode) => (
     <div className="shell">
       <nav className="menu platform" aria-label="Principal">
         <span className="brand">
-          <Link to="/inicio">
+          <Link to={first}>
             <Logo />
           </Link>
           <b>Admin</b>
         </span>
-        {places.map(({ to, icon, name }) => (
+        {[...mine, settings].map(({ to, icon, name }) => (
           <NavLink key={to} to={to}>
             <Icon name={icon} /> {name}
           </NavLink>
@@ -67,29 +88,44 @@ export function Administrator({ onSignOut }: { onSignOut: () => void }) {
       <Footer />
     </div>
   );
+  // What is not theirs has no address here, and the server refuses it anyway.
   return (
-    <BrowserRouter>
-      <Routes>
-        <Route path="/inicio" element={frame(<Home />)} />
-        <Route path="/cuentas" element={frame(<Companies />)} />
-        <Route path="/cuentas/nueva" element={frame(<NewCompany />)} />
-        <Route path="/cuentas/:id" element={frame(<CompanyPage />)} />
-        <Route path="/cuentas/:id/precio" element={frame(<AgreementPage />)} />
-        <Route path="/cobros" element={frame(<Charges />)} />
-        <Route path="/cobros/:id" element={frame(<ChargePage />)} />
-        <Route path="/estaciones" element={frame(<Devices />)} />
-        <Route path="/fotos" element={frame(<Marks />)} />
-        <Route
-          path="/configuracion/:section?"
-          element={frame(<PlatformSettings onSignOut={onSignOut} />)}
-        />
-        <Route path="*" element={<Navigate to="/inicio" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <PlatformContext value={access}>
+      <BrowserRouter>
+        <Routes>
+          {access !== 'billing' && (
+            <>
+              <Route path="/inicio" element={frame(<Home />)} />
+              <Route path="/cuentas" element={frame(<Companies />)} />
+              <Route path="/cuentas/:id" element={frame(<CompanyPage />)} />
+              <Route path="/estaciones" element={frame(<Devices />)} />
+            </>
+          )}
+          {access !== 'support' && (
+            <>
+              <Route path="/cobros" element={frame(<Charges />)} />
+              <Route path="/cobros/:id" element={frame(<ChargePage />)} />
+            </>
+          )}
+          {full && (
+            <>
+              <Route path="/cuentas/nueva" element={frame(<NewCompany />)} />
+              <Route path="/cuentas/:id/precio" element={frame(<AgreementPage />)} />
+              <Route path="/fotos" element={frame(<Marks />)} />
+            </>
+          )}
+          <Route
+            path="/configuracion/:section?"
+            element={frame(<PlatformSettings onSignOut={onSignOut} />)}
+          />
+          <Route path="*" element={<Navigate to={first} replace />} />
+        </Routes>
+      </BrowserRouter>
+    </PlatformContext>
   );
 }
 
-const columns = ['Usuarios activos', 'Este mes, hasta hoy', 'Por cobrar', 'Estaciones'];
+const money = ['Usuarios activos', 'Este mes, hasta hoy', 'Por cobrar'];
 /** The list says only the most urgent thing. */
 const textOf = (standing: string, [first]: string[]) =>
   first ?? (standing === 'off' ? 'Apagada' : 'Al día');
@@ -97,6 +133,8 @@ const usersOf = (count: number) =>
   `${count} ${count === 1 ? 'usuario activo' : 'usuarios activos'}`;
 
 function Companies() {
+  const full = usePlatformAccess() === 'administrator';
+  const columns = [...(full ? money : []), 'Estaciones'];
   const { data, error, reload } = useData(companiesSchema, path);
   const { data: billing } = useBilling();
   const { data: devices } = useDevices();
@@ -115,9 +153,11 @@ function Companies() {
         title="Cuentas"
         drawing="contractors"
         action={
-          <Link className="pill small" to="/cuentas/nueva">
-            Agregar
-          </Link>
+          full && (
+            <Link className="pill small" to="/cuentas/nueva">
+              Agregar
+            </Link>
+          )
         }
       >
         {accounts && `${active.length} ${active.length === 1 ? 'activa' : 'activas'}`}
@@ -125,7 +165,7 @@ function Companies() {
       {!shown ? (
         <Waiting error={error} onRetry={reload} />
       ) : accounts?.length === 0 ? (
-        <p className="part">Todavía no hay cuentas. Agregá la primera.</p>
+        <p className="part">Todavía no hay cuentas.{full && ' Agregá la primera.'}</p>
       ) : (
         <>
           <Search value={search} onChange={setSearch} placeholder="Nombre o dirección" />
@@ -152,9 +192,13 @@ function Companies() {
                       </small>
                     )}
                   </span>
-                  <span className="cell">{users}</span>
-                  <span className="cell">{month}</span>
-                  <span className="cell">{owed}</span>
+                  {full && (
+                    <>
+                      <span className="cell">{users}</span>
+                      <span className="cell">{month}</span>
+                      <span className="cell">{owed}</span>
+                    </>
+                  )}
                   <span className="cell">{stations || '–'}</span>
                   {signOf[standing]}
                   <b
@@ -277,6 +321,7 @@ function CompanyFields({ company }: { company?: Company }) {
 }
 
 function CompanyPage() {
+  const full = usePlatformAccess() === 'administrator';
   const { id } = useParams();
   const { data, error, reload } = useData(companiesSchema, path);
   const { data: billing } = useBilling();
@@ -310,9 +355,11 @@ function CompanyPage() {
         back="/cuentas"
         drawing="contractors"
         action={
-          <a className="pill small" href={`/${slug}/`}>
-            Entrar a la cuenta
-          </a>
+          full && (
+            <a className="pill small" href={`/${slug}/`}>
+              Entrar a la cuenta
+            </a>
+          )
         }
       >
         <span className="address">
@@ -346,7 +393,8 @@ function CompanyPage() {
               <Waiting error={devices.error} onRetry={devices.reload} />
             )}
           </section>
-          <ManagersEditor
+          <AccountEditor
+            editable={full}
             managers={company.managers}
             add={`${path}/${company.id}/managers`}
             each="/administration/managers"
@@ -365,21 +413,23 @@ function CompanyPage() {
                     : 'Sus administradores no pueden entrar. No se borró nada.'}
                 </small>
               </span>
-              <button
-                className="link"
-                onClick={() => {
-                  if (active) setAsking(true);
-                  else {
-                    save({ active: true }, 'Sus administradores ya pueden entrar.').catch(
-                      (problem: unknown) => {
-                        setMessage(explainError(problem));
-                      },
-                    );
-                  }
-                }}
-              >
-                {active ? 'Apagarla' : 'Encenderla'}
-              </button>
+              {full && (
+                <button
+                  className="link"
+                  onClick={() => {
+                    if (active) setAsking(true);
+                    else {
+                      save({ active: true }, 'Sus administradores ya pueden entrar.').catch(
+                        (problem: unknown) => {
+                          setMessage(explainError(problem));
+                        },
+                      );
+                    }
+                  }}
+                >
+                  {active ? 'Apagarla' : 'Encenderla'}
+                </button>
+              )}
             </div>
             {asking && (
               <Confirm
@@ -399,31 +449,36 @@ function CompanyPage() {
               />
             )}
           </section>
-          <section className="part stack">
-            <h2>Datos</h2>
-            <Form
-              action="Guardar"
-              onSubmit={async (data) => {
-                try {
-                  await save(companyFields(data), 'Guardado.');
-                  return undefined;
-                } catch (problem) {
-                  return explainError(problem);
-                }
-              }}
-            >
-              <CompanyFields company={company} />
-            </Form>
-          </section>
-          <section className="part stack">
-            <h2>Si el cliente se va</h2>
-            <p className="muted">
-              Primero descargá la copia de todos sus datos y entregásela. Después apagá la cuenta.
-            </p>
-            <a className="link" href={`/${slug}/ajustes/copia`}>
-              Ir a la copia
-            </a>
-          </section>
+          {full && (
+            <>
+              <section className="part stack">
+                <h2>Datos</h2>
+                <Form
+                  action="Guardar"
+                  onSubmit={async (data) => {
+                    try {
+                      await save(companyFields(data), 'Guardado.');
+                      return undefined;
+                    } catch (problem) {
+                      return explainError(problem);
+                    }
+                  }}
+                >
+                  <CompanyFields company={company} />
+                </Form>
+              </section>
+              <section className="part stack">
+                <h2>Si el cliente se va</h2>
+                <p className="muted">
+                  Primero descargá la copia de todos sus datos y entregásela. Después apagá la
+                  cuenta.
+                </p>
+                <a className="link" href={`/${slug}/ajustes/copia`}>
+                  Ir a la copia
+                </a>
+              </section>
+            </>
+          )}
         </aside>
       </div>
     </>

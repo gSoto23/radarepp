@@ -2,6 +2,7 @@ import {
   type AccountActivity,
   bill,
   type Billing,
+  type Company,
   companiesSchema,
   isCharged,
   trainingQueueSchema,
@@ -15,6 +16,7 @@ import { isOwed, left, sums, useBilling } from './Billing.js';
 import { longDay, today } from './dates.js';
 import { isWrong, useDevices } from './Devices.js';
 import { useActivity } from './Follow.js';
+import { usePlatformAccess } from './platform.js';
 import { Waiting } from './Shell.js';
 import { useSystem, useSystemErrors } from './System.js';
 import { Task } from './Today.js';
@@ -23,13 +25,14 @@ const REFRESH = 60_000;
 /** The first ones fit in a screen. The rest shows when asked. */
 const FIRST = 10;
 
-/** What needs someone of the platform today. */
+/** What needs someone of the platform today. Support sees it without money nor pictures. */
 export function Home() {
+  const full = usePlatformAccess() === 'administrator';
   const companies = useData(companiesSchema, '/administration/companies');
   const billing = useBilling();
   const devices = useDevices();
   const activity = useActivity();
-  const training = useData(trainingQueueSchema, '/administration/training');
+  const training = useData(trainingQueueSchema, full ? '/administration/training' : undefined);
   const errors = useSystemErrors();
   const system = useSystem();
   const [all, setAll] = useState(false);
@@ -40,10 +43,9 @@ export function Home() {
   const parts = [companies, billing, devices, activity, training, errors, system];
   if (
     !companies.data ||
-    !billing.data ||
+    (full && !(billing.data && training.data)) ||
     !devices.data ||
     !activity.data ||
-    !training.data ||
     !errors.data ||
     !system.data
   ) {
@@ -75,10 +77,10 @@ export function Home() {
     checks: system.data.checks.filter(({ state }) => state === 'failing' || state === 'warning')
       .length,
     errors: errors.data.errors.length,
-    late: billing.data.charges.filter(({ status }) => status === 'overdue').length,
+    late: billing.data?.charges.filter(({ status }) => status === 'overdue').length ?? 0,
     devices: devices.data.devices.filter(isWrong).length,
-    free: billing.data.accounts.filter((one) => one.active && !one.agreement).length,
-    photos: training.data.waiting,
+    free: billing.data?.accounts.filter((one) => one.active && !one.agreement).length ?? 0,
+    photos: training.data?.waiting ?? 0,
   };
   const waiting = Object.values(count).some((one) => one > 0);
 
@@ -112,7 +114,11 @@ export function Home() {
           </div>
         </section>
       )}
-      <Figures billing={billing.data} activity={activity.data.accounts} />
+      <Figures
+        companies={companies.data.companies}
+        billing={billing.data}
+        activity={activity.data.accounts}
+      />
       <section className="stack">
         <h2>Cuentas por atender</h2>
         {pending.length === 0 ? (
@@ -153,14 +159,15 @@ export function Home() {
 }
 
 interface FiguresProps {
-  billing: Billing;
+  companies: Company[];
+  billing: Billing | undefined;
   activity: AccountActivity[];
 }
 
 /** How big the platform is, and what it brings. Only of the active accounts. */
-function Figures({ billing, activity }: FiguresProps) {
-  const active = billing.accounts.filter((account) => account.active);
-  const ids = new Set(active.map(({ id }) => id));
+function Figures({ companies, billing, activity }: FiguresProps) {
+  const ids = new Set(companies.filter(({ active }) => active).map(({ id }) => id));
+  const active = billing?.accounts.filter((account) => account.active) ?? [];
   const month = today().slice(0, 7);
   const coming = active.flatMap(({ agreement, users }) =>
     agreement && isCharged(agreement, month)
@@ -172,12 +179,16 @@ function Figures({ billing, activity }: FiguresProps) {
     .filter(({ companyId }) => ids.has(companyId))
     .reduce((sum, one) => sum + one.scans, 0);
   const figures = [
-    ['Cuentas activas', active.length.toLocaleString('es-CR')],
-    ['Usuarios activos', users.toLocaleString('es-CR')],
+    ['Cuentas activas', ids.size.toLocaleString('es-CR')],
+    ...(billing ? [['Usuarios activos', users.toLocaleString('es-CR')]] : []),
     ['Revisiones en 7 días', scans.toLocaleString('es-CR')],
-    ['Este mes, hasta hoy', sums(coming)],
-    ['Por cobrar', sums(left(billing.charges.filter(isOwed)))],
-  ] as const;
+    ...(billing
+      ? [
+          ['Este mes, hasta hoy', sums(coming)],
+          ['Por cobrar', sums(left(billing.charges.filter(isOwed)))],
+        ]
+      : []),
+  ];
   return (
     <dl className="totals use">
       {figures.map(([name, value]) => (
