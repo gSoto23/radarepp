@@ -7,8 +7,6 @@ import {
   money,
   paymentInputSchema,
   type PaymentInput,
-  bill,
-  isCharged,
   operator,
   periodName,
 } from '@radarepp/schema';
@@ -121,29 +119,6 @@ const views = {
   todos: ['Todos', () => true],
 } as const satisfies Record<string, [string, (charge: Charge) => boolean]>;
 const isView = (key: string): key is keyof typeof views => key in views;
-
-/** The first thing in the screen of the accounts. */
-export function PlatformSummary({ billing }: { billing: Billing }) {
-  const active = billing.accounts.filter((account) => account.active);
-  const month = today().slice(0, 7);
-  const coming = active.flatMap(({ agreement, users }) =>
-    agreement && isCharged(agreement, month)
-      ? [{ amount: bill(agreement, users).total, currency: agreement.prices.currency }]
-      : [],
-  );
-  return (
-    <dl className="totals">
-      <div>
-        <dt>Este mes, hasta hoy</dt>
-        <dd>{sums(coming)}</dd>
-      </div>
-      <div>
-        <dt>Por cobrar</dt>
-        <dd>{sums(left(billing.charges.filter(isOwed)))}</dd>
-      </div>
-    </dl>
-  );
-}
 
 /** Who owes, how much, and who has no price yet. */
 export function Charges() {

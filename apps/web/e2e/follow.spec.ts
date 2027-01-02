@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { companiesSchema } from '@radarepp/schema';
 import { randomUUID } from 'node:crypto';
 import {
   enrol,
@@ -27,12 +28,27 @@ test('el administrador de RadarEPP sigue una cuenta y anota lo que habló con el
   page,
 }) => {
   await plant.person('Persona Inventada', {});
-  await plant.device('Portería norte');
+  await plant.device('Portería norte', { silent: 40 });
+  // Other journeys have their own accounts.
+  await page.route('**/api/administration/companies', async (route) => {
+    const { companies } = companiesSchema.parse(await (await route.fetch()).json());
+    await route.fulfill({ json: { companies: companies.filter(({ id }) => id === plant.id) } });
+  });
 
   await page.goto('/');
   await enterPassword(page, administrator.email, administrator.password);
   await enrol(page, administrator.password);
   const problems = watch(page);
+  const pending = page.getByRole('list', { name: 'Cuentas por atender' }).getByRole('listitem');
+  await expect(pending).toHaveCount(1);
+  await expect(
+    pending.getByText('Una estación no responde. Sin precio. Falta 1 paso'),
+  ).toBeVisible();
+  await expect(page.getByText('Cuentas activas')).toBeVisible();
+  await expectNoOverflow(page);
+  await page.getByRole('link', { name: 'Ver todas las cuentas' }).click();
+  await expect(page.getByRole('heading', { name: 'Cuentas' })).toBeVisible();
+  await expectNoOverflow(page);
   await page.getByRole('link', { name }).click();
 
   const steps = page.getByRole('list', { name: 'Puesta en marcha' }).getByRole('listitem');

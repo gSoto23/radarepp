@@ -644,6 +644,7 @@ Cambia la sección «Cámara: el plus de venta». Los detalles están en `docs/e
 | Seguimiento | Cada estación y celular dice cada minuto cómo está. El súper administrador los ve todos en Estaciones y recibe un correo si una estación se detiene en horas de uso | Las horas salen de los ingresos de esa estación, así nadie tiene que configurarlas |
 | Errores y estado | El súper administrador ve en Configuración si responde lo que el sistema necesita, y los errores del servidor agrupados y sin datos de personas | Se guardan en la misma base. Un servicio aparte recibiría datos del sistema y cuesta más |
 | Seguimiento de cada cuenta | El súper administrador ve el último ingreso de un administrador, las revisiones de la semana, los pasos que faltan de la puesta en marcha y las notas del equipo. Catorce días sin uso sale en Cuentas | La base responde con cantidades y fechas, nunca con personas. Las notas están en el esquema `administration`, que solo lee `radarepp_admin` |
+| Inicio | Lo primero que ve el súper administrador: qué falla, qué está por cobrar, qué estaciones tienen problemas y qué cuentas hay que atender, con todas sus razones. Cuentas queda solo con la lista | Usa lo que el servidor ya respondía. `inicio` no puede ser la dirección de una cuenta |
 
 Dependencias nuevas: `onnxruntime-node` corre los modelos en el procesador de la estación, y `@aws-sdk/client-rekognition` le pregunta a Amazon desde el servidor.
 
