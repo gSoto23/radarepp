@@ -10,6 +10,10 @@ import { BaseExceptionFilter } from '@nestjs/core';
 import type { Response } from 'express';
 import { describeError, isPoolFull } from './db/errors.js';
 
+interface Route {
+  path: string;
+}
+
 /** What nobody expected. The records say what failed, and never whose data it was. */
 @Catch()
 export class ErrorsFilter extends BaseExceptionFilter {
@@ -27,7 +31,9 @@ export class ErrorsFilter extends BaseExceptionFilter {
       super.catch(new ServiceUnavailableException(), host);
       return;
     }
-    this.logger.error(describeError(error));
+    // As the server knows it, like `/api/people/:id`: the real address says who it was about.
+    const { method, route } = host.switchToHttp().getRequest<{ method: string; route?: Route }>();
+    this.logger.error(`${method} ${route?.path ?? 'before any route'}`, describeError(error));
     super.catch(new InternalServerErrorException(), host);
   }
 }

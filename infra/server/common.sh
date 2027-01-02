@@ -12,4 +12,6 @@ compose_in() {
     -f "$version/compose.yaml" ${REHEARSAL:+-f "$REHEARSAL"} "$@"
 }
 compose() { compose_in "$release" "$@"; }
+# For the portal. A copy that left is good, even if nobody can write it down.
+note() { compose run --rm -T note "$1" || echo "It was not noted: $1"; }
 alert() { compose run --rm -T alert "$@"; }

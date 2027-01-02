@@ -642,6 +642,7 @@ Cambia la sección «Cámara: el plus de venta». Los detalles están en `docs/e
 | Sin conexión en el lugar | Wifi de un celular que comparta datos | Idea de Gerardo. La lista se renueva sola cuando hay señal |
 | Programa de la estación | `apps/station`, un programa que corre solo en esa computadora y no se publica en el servidor | El navegador muestra las pantallas; el reconocimiento va más rápido fuera de él |
 | Seguimiento | Cada estación y celular dice cada minuto cómo está. El súper administrador los ve todos en Estaciones y recibe un correo si una estación se detiene en horas de uso | Las horas salen de los ingresos de esa estación, así nadie tiene que configurarlas |
+| Errores y estado | El súper administrador ve en Configuración si responde lo que el sistema necesita, y los errores del servidor agrupados y sin datos de personas | Se guardan en la misma base. Un servicio aparte recibiría datos del sistema y cuesta más |
 
 Dependencias nuevas: `onnxruntime-node` corre los modelos en el procesador de la estación, y `@aws-sdk/client-rekognition` le pregunta a Amazon desde el servidor.
 

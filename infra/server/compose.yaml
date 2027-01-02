@@ -13,10 +13,13 @@ x-api: &api
 x-owner: &owner
   OWNER_DATABASE_URL: postgres://${DB_OWNER:?}:${DB_OWNER_PASSWORD:?}@${DB_HOST:?}/${DB_NAME:?}?sslmode=verify-full&sslrootcert=/etc/ssl/database.pem
 
+x-platform: &platform
+  ADMIN_DATABASE_URL: postgres://radarepp_admin:${DB_ADMIN_PASSWORD:?}@${DB_HOST}/${DB_NAME}?sslmode=verify-full&sslrootcert=/etc/ssl/database.pem
+
 x-roles: &roles
+  <<: *platform
   APP_DATABASE_URL: postgres://radarepp_app:${DB_APP_PASSWORD:?}@${DB_HOST}/${DB_NAME}?sslmode=verify-full&sslrootcert=/etc/ssl/database.pem
   AUTH_DATABASE_URL: postgres://radarepp_auth:${DB_AUTH_PASSWORD:?}@${DB_HOST}/${DB_NAME}?sslmode=verify-full&sslrootcert=/etc/ssl/database.pem
-  ADMIN_DATABASE_URL: postgres://radarepp_admin:${DB_ADMIN_PASSWORD:?}@${DB_HOST}/${DB_NAME}?sslmode=verify-full&sslrootcert=/etc/ssl/database.pem
 
 # Without keys: AWS knows the server.
 x-files: &files
@@ -34,6 +37,7 @@ services:
     environment:
       <<: [*roles, *files, *mail]
       APP_URL: https://${DOMAIN:?}
+      VERSION: ${VERSION}
       AUTH_SECRET: ${AUTH_SECRET:?}
       FACES_KEY: ${FACES_KEY:-}
       FACES_SECRET: ${FACES_SECRET:-}
@@ -91,6 +95,12 @@ services:
       COPY_REGION: ${COPY_REGION:-us-east-1}
       COPY_KEY: ${COPY_KEY:-}
       COPY_SECRET: ${COPY_SECRET:-}
+
+  note:
+    <<: *api
+    profiles: [tools]
+    entrypoint: ['node', 'dist/operations/note-copy.js']
+    environment: { <<: *platform }
 
   alert:
     <<: *api

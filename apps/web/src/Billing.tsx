@@ -20,6 +20,7 @@ import { Confirm } from './Confirm.js';
 import { today, whenExpires, written } from './dates.js';
 import { field, Form } from './Form.js';
 import { initials } from './Photo.js';
+import { SystemStatus, unsolved, useSystemErrors } from './System.js';
 import { AgreementForm, billingPath, BillTable, PriceSettings } from './Prices.js';
 import { Back, Waiting } from './Shell.js';
 import { Icon, Sign, type Tone } from './signs.js';
@@ -474,6 +475,7 @@ export function AgreementPage() {
 }
 
 const topics = [
+  { key: 'sistema', name: 'Estado del sistema', icon: 'settings' },
   { key: 'precios', name: 'Precios sugeridos', icon: 'document' },
   { key: 'empresa', name: 'Tu empresa', icon: 'home' },
   { key: 'administradores', name: 'Súper administradores', icon: 'person' },
@@ -484,15 +486,18 @@ type Topic = (typeof topics)[number]['key'];
 export function PlatformSettings({ onSignOut }: { onSignOut: () => void }) {
   const { section } = useParams();
   const { data, error, reload } = useBilling();
-  const shown = topics.find(({ key }) => key === (section ?? 'precios'))?.key;
+  const errors = useSystemErrors();
+  const shown = topics.find(({ key }) => key === (section ?? 'sistema'))?.key;
   if (!shown) return <Navigate to="/configuracion" replace />;
   const count = data?.administrators.length ?? 0;
+  const failures = errors.data?.errors.length ?? 0;
   const summaries: Record<Topic, string> = {
+    sistema: !errors.data ? '' : failures > 0 ? unsolved(failures) : 'Sin errores por resolver',
     precios: 'Con los que empieza cada cuenta',
     empresa: operator.name,
     administradores: data ? `${count} ${count === 1 ? 'persona' : 'personas'}` : '',
   };
-  const contents: Record<Topic, (data: Billing) => ReactNode> = {
+  const contents: Record<Exclude<Topic, 'sistema'>, (data: Billing) => ReactNode> = {
     precios: ({ settings }) => (
       <section>
         <h2>Precios sugeridos</h2>
@@ -576,7 +581,13 @@ export function PlatformSettings({ onSignOut }: { onSignOut: () => void }) {
           <div className="phone-only">
             <Back to="/configuracion" />
           </div>
-          {data ? contents[shown](data) : <Waiting error={error} onRetry={reload} />}
+          {shown === 'sistema' ? (
+            <SystemStatus errors={errors} />
+          ) : data ? (
+            contents[shown](data)
+          ) : (
+            <Waiting error={error} onRetry={reload} />
+          )}
         </div>
       </div>
     </>

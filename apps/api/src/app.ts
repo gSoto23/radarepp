@@ -81,10 +81,13 @@ import { JoinService } from './profile/join.service.js';
 import { ProfileService } from './profile/profile.service.js';
 import { ReportsController } from './reports/reports.controller.js';
 import { ReportsService } from './reports/reports.service.js';
+import { ErrorLog } from './system/error-log.js';
+import { SystemController } from './system/system.controller.js';
+import { SystemService } from './system/system.service.js';
 
 @Module({})
 class AppModule {
-  static with(env: Env): DynamicModule {
+  static with(env: Env, log: ErrorLog): DynamicModule {
     return {
       module: AppModule,
       controllers: [
@@ -121,9 +124,11 @@ class AppModule {
         CopiesController,
         AccidentsController,
         BrandController,
+        SystemController,
       ],
       providers: [
         { provide: ENV, useValue: env },
+        { provide: ErrorLog, useValue: log },
         Database,
         FilesService,
         MailService,
@@ -163,6 +168,7 @@ class AppModule {
         AccidentsService,
         BrandService,
         AccidentReportsService,
+        SystemService,
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: ErrorsFilter },
       ],
@@ -187,8 +193,9 @@ function withoutNull(_: string, value: unknown): unknown {
 }
 
 export async function createApp(env: Env): Promise<NestExpressApplication> {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(env), {
-    logger: ['error', 'warn'],
+  const log = new ErrorLog();
+  const app = await NestFactory.create<NestExpressApplication>(AppModule.with(env, log), {
+    logger: log,
     // Better Auth reads the raw request, so nothing may parse the body before it.
     bodyParser: false,
   });

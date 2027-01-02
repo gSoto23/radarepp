@@ -4,6 +4,8 @@ export const ENV = Symbol('ENV');
 
 const envSchema = z.object({
   APP_URL: z.url(),
+  /** The one that was published. On a computer, none. */
+  VERSION: z.string().default(''),
   APP_DATABASE_URL: z.url(),
   AUTH_DATABASE_URL: z.url(),
   ADMIN_DATABASE_URL: z.url(),

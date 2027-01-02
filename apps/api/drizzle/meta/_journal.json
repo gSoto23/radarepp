@@ -260,6 +260,13 @@
       "when": 1798855022748,
       "tag": "0036_device_status",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798861297816,
+      "tag": "0037_system_status",
+      "breakpoints": true
     }
   ]
 }

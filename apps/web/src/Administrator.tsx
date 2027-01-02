@@ -45,6 +45,7 @@ import { Footer } from './Footer.js';
 import { Logo } from './Logo.js';
 import { Back, Waiting } from './Shell.js';
 import { Icon, Sign } from './signs.js';
+import { useSystemErrors } from './System.js';
 import { Task } from './Today.js';
 
 const path = '/administration/companies';
@@ -162,6 +163,7 @@ function Companies() {
   const { data: billing } = useBilling();
   const { data: devices } = useDevices();
   const { data: training } = useData(trainingQueueSchema, '/administration/training');
+  const { data: system } = useSystemErrors();
   const [search, setSearch] = useState('');
   const accounts = data && accountsOf(data.companies, billing, devices?.devices);
   const active = accounts?.filter((one) => one.active) ?? [];
@@ -173,6 +175,7 @@ function Companies() {
   const wrong = devices?.devices.filter(isWrong).length ?? 0;
   const free = billing?.accounts.filter((one) => one.active && !one.agreement).length ?? 0;
   const waiting = training?.waiting ?? 0;
+  const failures = system?.errors.length ?? 0;
   return (
     <>
       <Banner
@@ -186,10 +189,13 @@ function Companies() {
       >
         {accounts && `${active.length} ${active.length === 1 ? 'activa' : 'activas'}`}
       </Banner>
-      {late + wrong + free + waiting > 0 && (
+      {failures + late + wrong + free + waiting > 0 && (
         <section className="tasks" aria-label="Por hacer">
           <h2>Por hacer</h2>
           <div>
+            <Task tone="stop" count={failures} to="/configuracion/sistema">
+              Errores del sistema
+            </Task>
             <Task tone="stop" count={late} to="/cobros">
               Cobros vencidos
             </Task>

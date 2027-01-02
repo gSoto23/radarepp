@@ -6,6 +6,7 @@ source "$(dirname "$0")/common.sh"
 
 if ! grep -q '^COPY_BUCKET=.' "$base/.env"; then
   echo 'There is no other account yet, so there is no copy.'
+  note off
   exit
 fi
 work=$(mktemp -d)
@@ -14,7 +15,12 @@ finish() {
   local code=$?
   rm -f "$work/dump" "$work/dump.cms"
   rmdir "$work"
-  if ((code != 0)); then alert 'falló la copia de respaldo de hoy'; fi
+  if ((code == 0)); then
+    note 'done'
+  else
+    note failed
+    alert 'falló la copia de respaldo de hoy'
+  fi
   exit "$code"
 }
 trap finish EXIT

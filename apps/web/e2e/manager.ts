@@ -46,7 +46,23 @@ export async function newAdministrator(company: string) {
         [name],
       );
     },
+    /** As the server saves it. */
+    async failure(title: string, times: number) {
+      await owner.query(
+        `insert into system.errors
+           (fingerprint, source, title, detail, times, version, first_at, last_at)
+         values ($1, $2, $3, $4, $5, 'abcdef123456', now() - interval '3 hours', now())`,
+        [
+          randomUUID(),
+          company,
+          title,
+          `Error: The mail server did not answer\n    at invented (file:///repo/apps/api/dist/mail.service.js:31:15)`,
+          times,
+        ],
+      );
+    },
     async remove() {
+      await owner.query('delete from system.errors where source = $1', [company]);
       await owner.query(
         `delete from auth.user where email = $1 or id in (
            select user_id from managers m join companies c on c.id = m.company_id where c.name = $2

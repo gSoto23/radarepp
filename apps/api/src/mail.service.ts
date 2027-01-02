@@ -23,6 +23,11 @@ export class MailService implements OnApplicationShutdown {
     await this.transport.sendMail({ from: this.from, ...mail });
   }
 
+  /** Enters the mail server and sends nothing. */
+  async ping(): Promise<void> {
+    await this.transport.verify();
+  }
+
   onApplicationShutdown(): void {
     this.transport.close();
   }

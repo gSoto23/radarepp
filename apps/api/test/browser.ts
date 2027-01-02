@@ -12,6 +12,7 @@ let address = 0;
 
 export const testEnv = (): Env => ({
   APP_URL,
+  VERSION: 'inventada',
   APP_DATABASE_URL: inject('appUrl'),
   AUTH_DATABASE_URL: inject('authUrl'),
   ADMIN_DATABASE_URL: inject('adminUrl'),

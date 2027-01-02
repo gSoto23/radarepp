@@ -100,6 +100,13 @@ read -rs SEED_PASSWORD && export SEED_PASSWORD && compose run --rm -e SEED_PASSW
 | Falló la copia de respaldo              | Cada noche              | Correo a `ALERT_EMAIL`                              |
 | Una estación dejó de responder          | 5 minutos               | Correo a cada súper administrador                   |
 
+El súper administrador ve lo mismo en **Configuración, Estado del sistema**:
+
+- Si responden la base de datos, los archivos y el correo, cuánto disco queda y cómo salió la última copia externa. Se revisa al abrir la pantalla y cada minuto.
+- Los errores del servidor. El mismo error repetido es una sola línea con cuántas veces pasó, la última vez y la versión. Al marcarlo como resuelto se va, y vuelve solo si pasa de nuevo. Se borran a los 90 días de no repetirse.
+- Se guarda qué falló y dónde, nunca de quién: las consultas van sin sus valores y las direcciones como `/api/people/:id`. De lo que escriben las librerías se quitan correos, identificadores, números largos y textos entre comillas. Las tablas están en el esquema `system`, que solo lee `radarepp_admin`.
+- Si la base no responde, los errores esperan en la memoria del servidor hasta 200 distintos. Los registros del servidor siempre los tienen todos.
+
 La primera se puede arrancar a mano: `gh workflow run uptime.yml`. GitHub puede atrasarla, y la apaga si el repositorio pasa 60 días sin actividad.
 
 ## Copia de respaldo

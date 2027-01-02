@@ -1,7 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { APIError, BASE_ERROR_CODES } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
+import { createAuthMiddleware, getSessionFromCtx, isAPIError } from 'better-auth/api';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import { eq } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
@@ -60,6 +60,13 @@ export function createAuth(env: Env, db: NodePgDatabase, mail: MailService) {
         send().catch((error: unknown) => {
           new Logger('Mail').error(describeError(error));
         });
+      },
+    },
+    // By itself it writes the whole query that failed, with the data it carried.
+    onAPIError: {
+      onError: (error) => {
+        if (isAPIError(error) && error.statusCode < 500) return;
+        new Logger('Access').error('A request to enter failed', describeError(error));
       },
     },
     // The database keeps only the fingerprint of the link.

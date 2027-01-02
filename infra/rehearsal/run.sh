@@ -111,11 +111,14 @@ sql radarepp 'create database restored' >/dev/null
 compose exec -T -e PGPASSWORD db \
   pg_restore -U stage_owner -h 127.0.0.1 -d restored --exit-on-error <"$base/dump"
 [[ $(sql restored 'select count(*) from companies') == "$companies" ]] || fail 'the copy is not complete'
+noted() { sql radarepp 'select outcome from system.last_copy'; }
+[[ $(noted) == 'done' ]] || fail 'the portal does not know about the copy'
 
 step 'A copy that fails tells it'
 sed -i.old 's/^COPY_BUCKET=.*/COPY_BUCKET=missing/' "$base/.env"
 if "$base/current/backup.sh"; then fail 'a failed copy looked fine'; fi
 curl -fsS http://127.0.0.1:18025/api/v1/messages | grep respaldo >/dev/null || fail 'nobody was told'
+[[ $(noted) == failed ]] || fail 'the portal does not know that the copy failed'
 
 step 'Errors of the system are told too'
 compose stop db

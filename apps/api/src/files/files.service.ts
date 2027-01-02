@@ -1,6 +1,7 @@
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
@@ -54,6 +55,10 @@ export class FilesService implements OnApplicationShutdown {
     };
     this.client = openFiles({ ...at, patience: PATIENCE });
     this.slow = openFiles({ ...at, patience: VIDEO_PATIENCE });
+  }
+
+  async ping(): Promise<void> {
+    await this.client.send(new HeadBucketCommand({ Bucket: this.bucket }));
   }
 
   async save(key: string, body: Buffer, type: string): Promise<void> {

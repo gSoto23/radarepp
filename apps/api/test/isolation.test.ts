@@ -613,13 +613,15 @@ test('the role of the platform reads nothing that a company keeps, and no passwo
   await admin.end();
 });
 
-test('only the platform reaches what the accounts pay, and it only counts people', async () => {
+test('only the platform reaches what the accounts pay and how it is doing, and it only counts people', async () => {
   const [auth, admin] = ['authUrl', 'adminUrl'].map(
     (url) => new pg.Client({ connectionString: inject(url as 'authUrl') }),
   ) as [pg.Client, pg.Client];
   await Promise.all([auth.connect(), admin.connect()]);
   const statements = [
     ...['settings', 'agreements', 'charges', 'payments'].map((name) => `table billing.${name}`),
+    'table system.errors',
+    'table system.last_copy',
     `select * from billing.active_users('2026-12-01')`,
   ];
   for (const statement of statements) {
