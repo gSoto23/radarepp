@@ -1,7 +1,7 @@
 # What AWS puts around the server, for the rehearsal. Added to infra/server/compose.yaml.
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     environment: { POSTGRES_PASSWORD: '${DB_OWNER_PASSWORD}' }
     volumes: ['${REHEARSAL_FOLDER:?}:/rehearsal:ro']
     # The key must belong to the server of the database.
